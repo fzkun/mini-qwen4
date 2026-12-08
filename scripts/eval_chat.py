@@ -17,6 +17,9 @@ DEFAULT_PROMPTS = [
     "你好，请介绍一下你自己。",
     "为什么天空是蓝色的？",
     "解释什么是机器学习。",
+    "推荐一些中国的特色美食。",
+    "如果明天下雨，我出门需要注意什么？",
+    "请用简单的语言解释什么是光合作用。",
 ]
 
 
@@ -42,6 +45,7 @@ def generate_once(model, tokenizer, prompt: str, args, device: str) -> None:
             do_sample=True,
             temperature=args.temperature,
             top_p=args.top_p,
+            repetition_penalty=args.repetition_penalty,
             pad_token_id=tokenizer.pad_token_id,
             eos_token_id=tokenizer.eos_token_id,
         )
@@ -61,8 +65,9 @@ def main():
     parser.add_argument("--interactive", action="store_true", help="进入命令行交互对话")
     parser.add_argument("--open_thinking", type=int, default=0, choices=[0, 1])
     parser.add_argument("--max_new_tokens", type=int, default=256)
-    parser.add_argument("--temperature", type=float, default=0.85)
-    parser.add_argument("--top_p", type=float, default=0.95)
+    parser.add_argument("--temperature", type=float, default=0.7)
+    parser.add_argument("--top_p", type=float, default=0.9)
+    parser.add_argument("--repetition_penalty", type=float, default=1.15)
     parser.add_argument("--device", type=str, default="cuda" if torch.cuda.is_available() else "cpu")
     args = parser.parse_args()
 

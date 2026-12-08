@@ -2,9 +2,19 @@
 
 基于 **Qwen4-35B-A3B** 原生架构（`transformers >= 5.27.0` `Qwen4MoeForCausalLM`）等比例缩放的极轻量级混合架构 MoE 语言模型，直接复用 [MiniMind](https://github.com/jingyaogong/minimind) 开源数据集与 6,400 词表分词器，支持单卡（Colab T4 / L4 / A100 / H100）快速从零预训练（Pretrain）与指令微调（SFT），并原生接入 [SwanLab](https://swanlab.cn/) 训练可视化与断点续训。
 
-> 📚 **架构学习资料 & 交互式可视化**：
-> - 📖 **图文深度解析**：[docs/QWEN4_ARCHITECTURE_GUIDE.md](./docs/QWEN4_ARCHITECTURE_GUIDE.md)（逐层拆解 Gated DeltaNet、QSA、GatedResidual 4 流超连接、PLE/Engram 哈希查表与 Sparse+Shared MoE）
+> 📚 **架构学习资料、训练报告 & 在线权重**：
+> - 🤗 **Hugging Face 已训练权重**：[`fzkun/mini-qwen4-moe-80m`](https://huggingface.co/fzkun/mini-qwen4-moe-80m)（`main` 为 SFT 对话模型，`pretrain` 分支为预训练基座）
+> - 📊 **T4 实测训练曲线与对话评测报告**：[docs/TRAINING_REPORT.md](./docs/TRAINING_REPORT.md)
+> - 📖 **架构深度解析**：[docs/QWEN4_ARCHITECTURE_GUIDE.md](./docs/QWEN4_ARCHITECTURE_GUIDE.md)（逐层拆解 Gated DeltaNet、QSA、GatedResidual 4 流超连接、PLE/Engram 哈希查表与 Sparse+Shared MoE）
 > - 🎨 **交互式 HTML 架构图（可点选模块 + 实时 PLE/Engram 哈希模拟器）**：[docs/architecture_visualizer.html](./docs/architecture_visualizer.html) ｜ [🔗 在线浏览器直接预览](https://htmlpreview.github.io/?https://github.com/fzkun/mini-qwen4/blob/main/docs/architecture_visualizer.html)
+
+---
+
+## 📈 T4 单卡实测训练曲线（Pretrain → Full SFT）
+
+![Mini-Qwen4-MoE Training Curves](./docs/assets/training_curves.png)
+
+> 单张 Colab Tesla T4（启用 Sequence Packing + Dynamic Padding，总计约 2.6 小时）：Pretrain Loss `8.80 → 2.4135`（3,858 万真实 tokens），Full SFT Loss 收敛至 `1.2838`（最低 `1.0945`，8 万条真实对话），详细评测样例见 [docs/TRAINING_REPORT.md](./docs/TRAINING_REPORT.md)。
 
 ---
 
