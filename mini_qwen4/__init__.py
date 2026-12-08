@@ -1,5 +1,10 @@
 from .modeling import build_mini_qwen4_model, load_tokenizer, summarize_model_params
-from .dataset import MiniMindPretrainDataset, MiniMindSFTDataset
+from .dataset import (
+    MiniMindPretrainDataset,
+    MiniMindSFTDataset,
+    PackedPretrainDataset,
+    make_dynamic_sft_collate,
+)
 from .trainer_utils import (
     Logger,
     SkipBatchSampler,

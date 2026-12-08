@@ -1,8 +1,9 @@
 import json
 import os
 import random
-from typing import List, Optional
+from typing import List
 
+import numpy as np
 import torch
 from datasets import Features, Value, load_dataset
 from torch.utils.data import Dataset
@@ -88,6 +89,78 @@ class MiniMindPretrainDataset(Dataset):
         return input_ids_t, attention_mask_t, labels_t
 
 
+class PackedPretrainDataset(Dataset):
+    """Sequence Packing 预训练数据集：将多条文档拼接成零 padding 固定长度块，消除短文本算力浪费。"""
+
+    def __init__(
+        self,
+        data_path: str,
+        tokenizer,
+        max_length: int = 256,
+        max_samples: int = 0,
+        cache_dir: str = None,
+    ):
+        super().__init__()
+        self.max_length = max_length
+        base_name = os.path.splitext(os.path.basename(data_path))[0]
+        tag = f"{base_name}_n{max_samples}_v{len(tokenizer)}.uint16.bin"
+        cache_root = cache_dir or os.path.dirname(os.path.abspath(data_path))
+        os.makedirs(cache_root, exist_ok=True)
+        bin_path = os.path.join(cache_root, f".packed_{tag}")
+
+        if not os.path.exists(bin_path):
+            bos = tokenizer.bos_token_id
+            eos = tokenizer.eos_token_id
+            tmp_path = bin_path + ".tmp"
+            total_tokens = 0
+            batch_texts = []
+            BATCH_TOK = 4096
+
+            with open(data_path, "r", encoding="utf-8") as fin, open(tmp_path, "wb") as fout:
+                def flush_batch():
+                    nonlocal total_tokens
+                    if not batch_texts:
+                        return
+                    enc = tokenizer(batch_texts, add_special_tokens=False).input_ids
+                    buf = []
+                    for ids in enc:
+                        if ids:
+                            buf.append(bos)
+                            buf.extend(ids)
+                            buf.append(eos)
+                    if buf:
+                        arr = np.asarray(buf, dtype=np.uint16)
+                        fout.write(arr.tobytes())
+                        total_tokens += len(arr)
+                    batch_texts.clear()
+
+                for idx, line in enumerate(fin):
+                    if max_samples > 0 and idx >= max_samples:
+                        break
+                    line = line.strip()
+                    if not line:
+                        continue
+                    batch_texts.append(str(json.loads(line)["text"]))
+                    if len(batch_texts) >= BATCH_TOK:
+                        flush_batch()
+                flush_batch()
+            os.replace(tmp_path, bin_path)
+
+        self.tokens = np.memmap(bin_path, dtype=np.uint16, mode="r")
+        self.num_blocks = len(self.tokens) // self.max_length
+
+    def __len__(self) -> int:
+        return self.num_blocks
+
+    def __getitem__(self, index: int):
+        start = index * self.max_length
+        chunk = np.array(self.tokens[start : start + self.max_length], dtype=np.int64)
+        input_ids = torch.from_numpy(chunk)
+        attention_mask = torch.ones(self.max_length, dtype=torch.long)
+        labels = input_ids.clone()
+        return input_ids, attention_mask, labels
+
+
 class MiniMindSFTDataset(Dataset):
     """兼容 MiniMind sft_t2t(_mini).jsonl 格式（多轮对话 / <think> / Tool Call）"""
 
@@ -97,10 +170,12 @@ class MiniMindSFTDataset(Dataset):
         tokenizer,
         max_length: int = 768,
         max_samples: int = 0,
+        dynamic_pad: bool = False,
     ):
         super().__init__()
         self.tokenizer = tokenizer
         self.max_length = max_length
+        self.dynamic_pad = dynamic_pad
         if max_samples > 0:
             self.samples = _read_first_n_jsonl(jsonl_path, max_samples)
         else:
@@ -156,7 +231,7 @@ class MiniMindSFTDataset(Dataset):
                     if input_ids[end : end + eos_len] == self.eos_id:
                         break
                     end += 1
-                for j in range(start, min(end + eos_len, self.max_length)):
+                for j in range(start, min(end + eos_len, n)):
                     labels[j] = input_ids[j]
                 i = end + eos_len if end < n else n
             else:
@@ -170,6 +245,10 @@ class MiniMindSFTDataset(Dataset):
         prompt = post_processing_chat(prompt)
 
         tokens = self.tokenizer(prompt).input_ids[: self.max_length]
+        if self.dynamic_pad:
+            labels = self._generate_labels(tokens)
+            return tokens, labels
+
         pad_len = self.max_length - len(tokens)
         input_ids = tokens + [self.tokenizer.pad_token_id] * pad_len
         attention_mask = [1] * len(tokens) + [0] * pad_len
@@ -180,3 +259,24 @@ class MiniMindSFTDataset(Dataset):
             torch.tensor(attention_mask, dtype=torch.long),
             torch.tensor(labels, dtype=torch.long),
         )
+
+
+def make_dynamic_sft_collate(pad_token_id: int, pad_to_multiple_of: int = 8):
+    """按 batch 内最长序列动态 padding（对齐到 8 的倍数以利用 Tensor Core）。"""
+
+    def collate_fn(batch):
+        max_len = max(len(x[0]) for x in batch)
+        if pad_to_multiple_of > 1:
+            max_len = ((max_len + pad_to_multiple_of - 1) // pad_to_multiple_of) * pad_to_multiple_of
+        bs = len(batch)
+        input_ids = torch.full((bs, max_len), pad_token_id, dtype=torch.long)
+        attention_mask = torch.zeros((bs, max_len), dtype=torch.long)
+        labels = torch.full((bs, max_len), -100, dtype=torch.long)
+        for i, (toks, labs) in enumerate(batch):
+            L = len(toks)
+            input_ids[i, :L] = torch.tensor(toks, dtype=torch.long)
+            attention_mask[i, :L] = 1
+            labels[i, :L] = torch.tensor(labs, dtype=torch.long)
+        return input_ids, attention_mask, labels
+
+    return collate_fn

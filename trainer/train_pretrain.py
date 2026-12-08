@@ -12,7 +12,7 @@ import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import DataLoader, DistributedSampler
 
-from mini_qwen4.dataset import MiniMindPretrainDataset
+from mini_qwen4.dataset import MiniMindPretrainDataset, PackedPretrainDataset
 from mini_qwen4.modeling import build_mini_qwen4_model, summarize_model_params
 from mini_qwen4.trainer_utils import (
     Logger,
@@ -137,6 +137,7 @@ def main():
     parser.add_argument("--resume_path", type=str, default="../checkpoints/pretrain_resume.pth")
     parser.add_argument("--from_resume", type=int, default=0, choices=[0, 1])
     parser.add_argument("--max_samples", type=int, default=0, help="0=全量数据；>0=截取前N条快速试跑")
+    parser.add_argument("--pack", type=int, default=1, choices=[0, 1], help="1=启用 Sequence Packing（零 padding，吞吐提升 2~3×）")
     parser.add_argument("--epochs", type=int, default=2)
     parser.add_argument("--batch_size", type=int, default=8)
     parser.add_argument("--accumulation_steps", type=int, default=16)
@@ -197,10 +198,19 @@ def main():
         f"Active: {stats['active_m']:.2f}M | Routed Experts: {stats['routed_experts_m']:.2f}M | PLE: {stats['ple_m']:.2f}M"
     )
 
-    train_ds = MiniMindPretrainDataset(
-        args.data_path, tokenizer, max_length=args.max_seq_len, max_samples=args.max_samples
-    )
-    Logger(f"已加载 Pretrain 数据集: {args.data_path}（{len(train_ds):,} 条样本）")
+    if args.pack == 1:
+        train_ds = PackedPretrainDataset(
+            args.data_path, tokenizer, max_length=args.max_seq_len, max_samples=args.max_samples
+        )
+        Logger(
+            f"已加载 Packed Pretrain 数据集: {args.data_path}（{len(train_ds):,} 个满载块 × {args.max_seq_len} = "
+            f"{len(train_ds) * args.max_seq_len / 1e6:.2f}M tokens）"
+        )
+    else:
+        train_ds = MiniMindPretrainDataset(
+            args.data_path, tokenizer, max_length=args.max_seq_len, max_samples=args.max_samples
+        )
+        Logger(f"已加载 Pretrain 数据集: {args.data_path}（{len(train_ds):,} 条样本）")
 
     train_sampler = DistributedSampler(train_ds) if dist.is_initialized() else None
     scaler = torch.amp.GradScaler(

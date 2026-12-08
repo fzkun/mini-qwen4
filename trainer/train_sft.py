@@ -12,7 +12,7 @@ import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import DataLoader, DistributedSampler
 
-from mini_qwen4.dataset import MiniMindSFTDataset
+from mini_qwen4.dataset import MiniMindSFTDataset, make_dynamic_sft_collate
 from mini_qwen4.modeling import build_mini_qwen4_model, summarize_model_params
 from mini_qwen4.trainer_utils import (
     Logger,
@@ -136,6 +136,7 @@ def main():
     parser.add_argument("--resume_path", type=str, default="../checkpoints/sft_resume.pth")
     parser.add_argument("--from_resume", type=int, default=0, choices=[0, 1])
     parser.add_argument("--max_samples", type=int, default=0, help="0=全量数据；>0=截取前N条快速试跑")
+    parser.add_argument("--dynamic_pad", type=int, default=1, choices=[0, 1], help="1=按 batch 最长序列动态 padding，减少短对话算力浪费")
     parser.add_argument("--epochs", type=int, default=2)
     parser.add_argument("--batch_size", type=int, default=4)
     parser.add_argument("--accumulation_steps", type=int, default=4)
@@ -197,9 +198,14 @@ def main():
     )
 
     train_ds = MiniMindSFTDataset(
-        args.data_path, tokenizer, max_length=args.max_seq_len, max_samples=args.max_samples
+        args.data_path,
+        tokenizer,
+        max_length=args.max_seq_len,
+        max_samples=args.max_samples,
+        dynamic_pad=(args.dynamic_pad == 1),
     )
-    Logger(f"已加载 SFT 数据集: {args.data_path}（{len(train_ds):,} 条样本）")
+    Logger(f"已加载 SFT 数据集: {args.data_path}（{len(train_ds):,} 条样本，dynamic_pad={args.dynamic_pad}）")
+    collate_fn = make_dynamic_sft_collate(tokenizer.pad_token_id) if args.dynamic_pad == 1 else None
 
     train_sampler = DistributedSampler(train_ds) if dist.is_initialized() else None
     scaler = torch.amp.GradScaler(
@@ -238,6 +244,7 @@ def main():
             batch_sampler=batch_sampler,
             num_workers=args.num_workers,
             pin_memory=(device_type == "cuda"),
+            collate_fn=collate_fn,
         )
         total_iters = len(loader) + skip
         if skip > 0:
