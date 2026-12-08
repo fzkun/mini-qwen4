@@ -38,6 +38,8 @@ def generate_once(model, tokenizer, prompt: str, args, device: str) -> None:
     inputs = tokenizer(text, return_tensors="pt", truncation=True).to(device)
     st = time.time()
     with torch.no_grad():
+        prev_rl = getattr(model.config, "output_router_logits", False)
+        model.config.output_router_logits = False
         out_ids = model.generate(
             inputs=inputs["input_ids"],
             attention_mask=inputs["attention_mask"],
@@ -49,6 +51,7 @@ def generate_once(model, tokenizer, prompt: str, args, device: str) -> None:
             pad_token_id=tokenizer.pad_token_id,
             eos_token_id=tokenizer.eos_token_id,
         )
+        model.config.output_router_logits = prev_rl
     gen_ids = out_ids[0][inputs["input_ids"].shape[1] :]
     resp = tokenizer.decode(gen_ids, skip_special_tokens=True)
     speed = len(gen_ids) / max(time.time() - st, 1e-6)

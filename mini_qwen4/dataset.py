@@ -280,3 +280,112 @@ def make_dynamic_sft_collate(pad_token_id: int, pad_to_multiple_of: int = 8):
         return input_ids, attention_mask, labels
 
     return collate_fn
+
+
+class MiniMindDPODataset(Dataset):
+    """兼容 MiniMind dpo.jsonl 格式: {"chosen": [...], "rejected": [...]}"""
+
+    def __init__(self, file_path: str, tokenizer, max_length: int = 512, max_samples: int = 0):
+        super().__init__()
+        self.tokenizer = tokenizer
+        self.max_length = max_length
+        self.pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
+        self.bos_id = tokenizer(f"{tokenizer.bos_token}assistant\n", add_special_tokens=False).input_ids
+        self.eos_id = tokenizer(f"{tokenizer.eos_token}\n", add_special_tokens=False).input_ids
+        if max_samples > 0:
+            self.samples = _read_first_n_jsonl(file_path, max_samples)
+        else:
+            self.samples = load_dataset("json", data_files=file_path, split="train")
+
+    def __len__(self) -> int:
+        return len(self.samples)
+
+    def _assistant_mask(self, input_ids: List[int]) -> List[int]:
+        mask = [0] * len(input_ids)
+        i, n = 0, len(input_ids)
+        bl, el = len(self.bos_id), len(self.eos_id)
+        while i < n:
+            if input_ids[i : i + bl] == self.bos_id:
+                start = i + bl
+                end = start
+                while end < n and input_ids[end : end + el] != self.eos_id:
+                    end += 1
+                for j in range(start, min(end + el, n)):
+                    mask[j] = 1
+                i = end + el if end < n else n
+            else:
+                i += 1
+        return mask
+
+    def _encode_side(self, conv: List[dict]):
+        prompt = self.tokenizer.apply_chat_template(conv, tokenize=False, add_generation_prompt=False)
+        prompt = post_processing_chat(prompt)
+        ids = self.tokenizer(prompt, truncation=True, max_length=self.max_length).input_ids
+        if len(ids) < 2:
+            ids = [self.tokenizer.bos_token_id, self.tokenizer.eos_token_id]
+        mask = self._assistant_mask(ids)
+        return ids, mask
+
+    def __getitem__(self, index: int):
+        sample = self.samples[index]
+        c_ids, c_mask = self._encode_side(sample["chosen"])
+        r_ids, r_mask = self._encode_side(sample["rejected"])
+        return c_ids, c_mask, r_ids, r_mask
+
+
+def make_dpo_collate(pad_token_id: int, pad_to_multiple_of: int = 8):
+    def collate_fn(batch):
+        max_len = max(max(len(x[0]), len(x[2])) for x in batch)
+        if pad_to_multiple_of > 1:
+            max_len = ((max_len + pad_to_multiple_of - 1) // pad_to_multiple_of) * pad_to_multiple_of
+        bs = len(batch)
+        def pack(side_idx):
+            ids_t = torch.full((bs, max_len), pad_token_id, dtype=torch.long)
+            attn_t = torch.zeros((bs, max_len), dtype=torch.long)
+            mask_t = torch.zeros((bs, max_len), dtype=torch.float32)
+            for i, item in enumerate(batch):
+                ids, m = item[side_idx], item[side_idx + 1]
+                L = len(ids)
+                ids_t[i, :L] = torch.tensor(ids, dtype=torch.long)
+                attn_t[i, :L] = 1
+                mask_t[i, :L] = torch.tensor(m, dtype=torch.float32)
+            return ids_t, attn_t, mask_t
+
+        c_ids, c_attn, c_mask = pack(0)
+        r_ids, r_attn, r_mask = pack(2)
+        return {
+            "chosen_ids": c_ids, "chosen_attn": c_attn, "chosen_mask": c_mask,
+            "rejected_ids": r_ids, "rejected_attn": r_attn, "rejected_mask": r_mask,
+        }
+    return collate_fn
+
+
+class MiniMindRLAIFDataset(Dataset):
+    """兼容 MiniMind rlaif.jsonl 格式（用于 GRPO / CISPO 在线强化学习）"""
+
+    def __init__(self, file_path: str, tokenizer, max_samples: int = 0, open_thinking: bool = False):
+        super().__init__()
+        self.tokenizer = tokenizer
+        self.open_thinking = open_thinking
+        if max_samples > 0:
+            self.samples = _read_first_n_jsonl(file_path, max_samples)
+        else:
+            self.samples = load_dataset("json", data_files=file_path, split="train")
+
+    def __len__(self) -> int:
+        return len(self.samples)
+
+    def __getitem__(self, index: int):
+        convs = self.samples[index]["conversations"]
+        # 去掉末尾空 assistant，保留提问上下文
+        prompt_msgs = [m for m in convs if not (m.get("role") == "assistant" and not str(m.get("content", "")).strip())]
+        if prompt_msgs and prompt_msgs[-1].get("role") == "assistant":
+            prompt_msgs = prompt_msgs[:-1]
+        user_text = prompt_msgs[-1].get("content", "") if prompt_msgs else ""
+        prompt = self.tokenizer.apply_chat_template(
+            prompt_msgs,
+            tokenize=False,
+            add_generation_prompt=True,
+            open_thinking=self.open_thinking,
+        )
+        return {"prompt": prompt, "user_text": user_text}

@@ -7,9 +7,11 @@ __pycache__/
 # Large training data & artifacts
 dataset
 dataset/
+eval_images/
 out/
 checkpoints/
 swanlog/
+*.log
 *.pth
 *.pt
 *.safetensors
