@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Qwen4-MoE / Mini-Qwen4-MoE 交互式架构可视化</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #121a30;
+    --panel-2: #18233f;
+    --border: #26355a;
+    --text: #e6edf7;
+    --muted: #93a4c7;
+    --blue: #38bdf8;
+    --blue-bg: rgba(56, 189, 248, 0.14);
+    --purple: #a78bfa;
+    --purple-bg: rgba(167, 139, 250, 0.16);
+    --amber: #fbbf24;
+    --amber-bg: rgba(251, 191, 36, 0.16);
+    --emerald: #34d399;
+    --emerald-bg: rgba(52, 211, 153, 0.15);
+    --rose: #fb7185;
+    --rose-bg: rgba(251, 113, 133, 0.15);
+    --accent: #6366f1;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: radial-gradient(circle at 15% 10%, #152142 0%, var(--bg) 55%);
+    color: var(--text);
+    line-height: 1.55;
+  }
+  .container { max-width: 1320px; margin: 0 auto; padding: 24px 20px 48px; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 16px; padding: 20px 24px; border-radius: 16px;
+    background: linear-gradient(135deg, #172448, #1c1b4b);
+    border: 1px solid var(--border); margin-bottom: 20px;
+  }
+  header h1 { margin: 0; font-size: 24px; letter-spacing: 0.3px; }
+  header p { margin: 6px 0 0; color: var(--muted); font-size: 13.5px; }
+  .model-switch {
+    display: flex; background: rgba(0,0,0,0.28); padding: 4px; border-radius: 10px; border: 1px solid var(--border);
+  }
+  .model-switch button {
+    border: none; background: transparent; color: var(--muted); padding: 8px 14px;
+    border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px; transition: 0.18s;
+  }
+  .model-switch button.active { background: var(--accent); color: #fff; box-shadow: 0 2px 10px rgba(99,102,241,0.4); }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+  .tab-btn {
+    padding: 10px 16px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--muted); font-weight: 600; font-size: 13.5px;
+    cursor: pointer; transition: 0.18s;
+  }
+  .tab-btn:hover { border-color: var(--blue); color: var(--text); }
+  .tab-btn.active { background: var(--panel-2); color: #fff; border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  .kpi-strip {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px; margin-bottom: 18px;
+  }
+  .kpi {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+  }
+  .kpi .label { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .kpi .val { font-size: 20px; font-weight: 700; margin-top: 4px; color: #fff; }
+  .kpi .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .split { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 980px) { .split { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px;
+  }
+  .card h2 { margin: 0 0 12px; font-size: 16.5px; display: flex; align-items: center; gap: 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+  svg { width: 100%; height: auto; display: block; }
+  .node { cursor: pointer; transition: opacity 0.15s, filter 0.15s; }
+  .node:hover { filter: brightness(1.18); }
+  .node.selected rect.box { stroke-width: 2.6; filter: drop-shadow(0 0 8px rgba(56,189,248,0.55)); }
+
+  .inspector-badge {
+    display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; margin-bottom: 8px;
+  }
+  .code-box {
+    background: #090e1a; border: 1px solid #223052; border-radius: 10px; padding: 12px 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px;
+    color: #cbd5e1; overflow-x: auto; white-space: pre-wrap; margin: 10px 0;
+  }
+  .kv-list { display: grid; grid-template-columns: 130px 1fr; gap: 6px 10px; font-size: 13px; margin: 10px 0; }
+  .kv-list .k { color: var(--muted); }
+  .kv-list .v { color: #fff; font-family: ui-monospace, monospace; font-size: 12.5px; }
+
+  /* Simulator styles */
+  .sim-input-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .sim-input-row input {
+    flex: 1; min-width: 240px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border);
+    background: #0a1020; color: #fff; font-size: 14px;
+  }
+  .sim-input-row button {
+    padding: 10px 16px; border-radius: 10px; border: none; background: var(--amber); color: #111827;
+    font-weight: 700; cursor: pointer;
+  }
+  .tok-strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+  .tok-chip {
+    padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2);
+    cursor: pointer; font-size: 13px; transition: 0.15s;
+  }
+  .tok-chip:hover { border-color: var(--amber); }
+  .tok-chip.active { background: var(--amber-bg); border-color: var(--amber); color: #fde68a; font-weight: 700; }
+  .tok-chip.eos { border-color: var(--rose); color: #fda4af; }
+  .tok-chip small { display: block; font-size: 10.5px; color: var(--muted); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 10px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+  th { color: var(--muted); font-weight: 600; background: rgba(255,255,255,0.02); }
+  td.mono { font-family: ui-monospace, monospace; }
+
+  /* Param bar chart */
+  .bar-group { margin: 14px 0; }
+  .bar-label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }
+  .bar-track { height: 22px; background: #0a1020; border-radius: 7px; overflow: hidden; display: flex; border: 1px solid var(--border); }
+  .bar-seg { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #090e1a; white-space: nowrap; overflow: hidden; }
+  .hint { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>🧠 Qwen4-MoE / Mini-Qwen4-MoE 交互式架构可视化</h1>
+      <p>基于 <code>transformers 5.27.0</code> 原生 <code>Qwen4MoeForCausalLM</code> 与官方 <code>Qwen/Qwen4-35B-A3B</code> 架构 · 点击模块探索数据流、张量维度与 Engram/PLE 查表机制</p>
+    </div>
+    <div class="model-switch" role="group" aria-label="Model scale switch">
+      <button id="btn-mini" class="active" onclick="setScale('mini')">Mini-Qwen4-MoE (80M-A36M)</button>
+      <button id="btn-35b" onclick="setScale('official')">官方 Qwen4-35B-A3B</button>
+    </div>
+  </header>
+
+  <div class="kpi-strip" id="kpi-strip"></div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('overview', this)">1. 宏观层栈数据流</button>
+    <button class="tab-btn" onclick="switchTab('layer', this)">2. 单层 Decoder 内部透视（含 4 流残差 + PLE）</button>
+    <button class="tab-btn" onclick="switchTab('engram', this)">3. PLE / Engram 哈希查表模拟器</button>
+    <button class="tab-btn" onclick="switchTab('params', this)">4. 参数组成与 Qwen3 对比</button>
+  </div>
+
+  <!-- TAB 1: OVERVIEW -->
+  <div id="tab-overview" class="tab-panel active">
+    <div class="split">
+      <div class="card">
+        <h2>📐 整体架构图（点击任意模块查看详解）</h2>
+        <div class="legend">
+          <span><i class="dot" style="background:var(--blue)"></i>Gated DeltaNet (线性注意力 3/4)</span>
+          <span><i class="dot" style="background:var(--purple)"></i>QSA (稀疏全局注意力 1/4)</span>
+          <span><i class="dot" style="background:var(--amber)"></i>PLE / Engram (N-gram 查表)</span>
+          <span><i class="dot" style="background:var(--emerald)"></i>Sparse + Shared MoE</span>
+          <span><i class="dot" style="background:var(--rose)"></i>GatedResidual (4 流超连接)</span>
+        </div>
+        <svg id="overview-svg" viewBox="0 0 680 650"></svg>
+      </div>
+
+      <div class="card" id="inspector">
+        <h2>🔍 模块详解面板</h2>
+        <div id="inspector-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: SINGLE LAYER ZOOM -->
+  <div id="tab-layer" class="tab-panel">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <h2 style="margin:0;">🔬 单层 Decoder 内部张量流透视图</h2>
+        <div class="model-switch">
+          <button id="btn-l2" class="active" onclick="setLayerMode('ple_linear')">第 2 层（PLE/Engram + Gated DeltaNet + MoE）</button>
+          <button id="btn-l4" onclick="setLayerMode('qsa')">第 4 层（QSA 稀疏全局注意力 + MoE）</button>
+        </div>
+      </div>
+      <svg id="layer-svg" viewBox="0 0 1120 580"></svg>
+      <p class="hint">💡 关键观察：主干始终维护 <strong>4 条并行残差流 (<code>hc_count = 4</code>)</strong>。每个子层前由 <code>GatedResidual</code> 聚合成 <code>[B, T, D]</code> 进行计算，计算完再按内容相关的标量门控 <code>α = 2σ(·)</code> 回写到 4 条流中；第 2 层在最顶部先通过 <strong>PLE / Engram</strong> 直接基于 <code>input_ids</code> 查表注入局部 N-gram 词法记忆。</p>
+    </div>
+  </div>
+
+  <!-- TAB 3: ENGRAM / PLE SIMULATOR -->
+  <div id="tab-engram" class="tab-panel">
+    <div class="card">
+      <h2>⚡ PLE / Engram 多头素数哈希查表实时模拟器</h2>
+      <p class="hint" style="margin-top:0;">输入以空格分隔的 Token 序列（可用 <code>&lt;|im_end|&gt;</code> 模拟文档边界，感受不跨句重置机制），点击任意 Token 查看 2-gram / 3-gram 在 8 个素数哈希头中的实时查表桶号：</p>
+      <div class="sim-input-row">
+        <input id="sim-text" value="MiniMind 架构 升级 到 Qwen4 <|im_end|> 什么是 人工智能" />
+        <button onclick="renderSimulator()">重新分词并计算哈希</button>
+      </div>
+      <div class="tok-strip" id="tok-strip"></div>
+      <div id="sim-detail"></div>
+    </div>
+  </div>
+
+  <!-- TAB 4: PARAMS & COMPARISON -->
+  <div id="tab-params" class="tab-panel">
+    <div class="card">
+      <h2>📊 参数组成与激活比例对比</h2>
+      <div id="param-bars"></div>
+      <h2 style="margin-top:26px;">⚔️ Qwen3 (MiniMind-3) vs Mini-Qwen4-MoE vs Qwen4-35B-A3B</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>特性</th>
+            <th>MiniMind-3 (Qwen3 Dense)</th>
+            <th>Mini-Qwen4-MoE-80M (本仓库)</th>
+            <th>官方 Qwen4-35B-A3B</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>注意力模式</td><td>8 层全 GQA</td><td><strong>6 层 Gated DeltaNet + 2 层 QSA</strong> (3:1)</td><td><strong>30 层 Gated DeltaNet + 10 层 QSA</strong> (3:1)</td></tr>
+          <tr><td>残差流</td><td>单流 <code>[B, T, 768]</code></td><td><strong>4 流 GatedResidual</strong> <code>[B, T, 4×512]</code></td><td><strong>4 流 GatedResidual</strong> <code>[B, T, 4×2048]</code></td></tr>
+          <tr><td>条件记忆 (Engram/PLE)</td><td>无</td><td><strong>第 2 层 PLE</strong>（8 哈希头, 9.75M）</td><td><strong>第 2 层 PLE</strong>（16 哈希头, ~20.5B）</td></tr>
+          <tr><td>MoE 稀疏前馈</td><td>Dense SwiGLU</td><td><strong>16 选 2 + 共享专家 (256)</strong></td><td><strong>256 选 8 + 共享专家 (512)</strong></td></tr>
+          <tr><td>长上下文能力</td><td>RoPE + YaRN</td><td>DeltaNet 线性状态 + QSA 块索引</td><td>原生 <strong>1,048,576 (1M)</strong> tokens</td></tr>
+          <tr><td>总参数 / 激活参数</td><td>63.9M / 63.9M (100%)</td><td><strong>79.7M / 35.7M (44.8%)</strong></td><td><strong>35B (+20.5B PLE) / 3.8B (~11%)</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const SCALES = {
+  mini: {
+    name: "Mini-Qwen4-MoE-80M",
+    total: "79.72 M",
+    active: "35.68 M (44.8%)",
+    ple: "9.75 M",
+    experts: "16 选 2 + 共享 (256)",
+    layers: 8,
+    D: 512,
+    hc: 4,
+    hcLow: 64,
+    vocab: 6400,
+    qHeads: 8,
+    kvHeads: 2,
+    headDim: 64,
+    linKH: 4,
+    linVH: 8,
+    linDim: 64,
+    ngramBase: 16384,
+    ngramHeads: 8,
+    pleDim: 512,
+    idxBudget: 256,
+    layerStack: [
+      { idx: 0, type: "linear", ple: false, label: "Layer 1 (idx=0)" },
+      { idx: 1, type: "linear", ple: true,  label: "Layer 2 (idx=1) ⭐ 含 PLE/Engram" },
+      { idx: 2, type: "linear", ple: false, label: "Layer 3 (idx=2)" },
+      { idx: 3, type: "qsa",    ple: false, label: "Layer 4 (idx=3) · QSA 全局稀疏注意力" },
+      { idx: 4, type: "linear", ple: false, label: "Layer 5 (idx=4)" },
+      { idx: 5, type: "linear", ple: false, label: "Layer 6 (idx=5)" },
+      { idx: 6, type: "linear", ple: false, label: "Layer 7 (idx=6)" },
+      { idx: 7, type: "qsa",    ple: false, label: "Layer 8 (idx=7) · QSA 全局稀疏注意力" },
+    ]
+  },
+  official: {
+    name: "Qwen4-35B-A3B",
+    total: "35B (+20.5B PLE)",
+    active: "3.8B (~11%)",
+    ple: "20.5 B (可卸载至 CPU)",
+    experts: "256 选 8 + 共享 (512)",
+    layers: 40,
+    D: 2048,
+    hc: 4,
+    hcLow: 256,
+    vocab: 248320,
+    qHeads: 16,
+    kvHeads: 2,
+    headDim: 256,
+    linKH: 16,
+    linVH: 32,
+    linDim: 128,
+    ngramBase: 10000000,
+    ngramHeads: 16,
+    pleDim: 2048,
+    idxBudget: 2048,
+    layerStack: [
+      { idx: 0, type: "linear", ple: false, label: "Layer 1 (idx=0) · Block 1/10" },
+      { idx: 1, type: "linear", ple: true,  label: "Layer 2 (idx=1) ⭐ 含 PLE/Engram (20.5B)" },
+      { idx: 2, type: "linear", ple: false, label: "Layer 3 (idx=2)" },
+      { idx: 3, type: "qsa",    ple: false, label: "Layer 4 (idx=3) · QSA (1M 上下文)" },
+      { idx: 4, type: "linear", ple: false, label: "… 重复 3×DeltaNet + 1×QSA 共 10 组 (40 层) …" },
+      { idx: 38, type: "linear", ple: false, label: "Layer 39 (idx=38)" },
+      { idx: 39, type: "qsa",    ple: false, label: "Layer 40 (idx=39) · QSA 最终全局注意力" },
+    ]
+  }
+};
+
+let currentScale = "mini";
+let selectedModule = "ple";
+let currentLayerMode = "ple_linear";
+
+function getModuleDocs(s) {
+  return {
+    embed: {
+      title: "Token Embedding + 4 流超连接展开",
+      badge: "输入层", badgeBg: "var(--rose-bg)", badgeColor: "var(--rose)",
+      file: "modeling_qwen4_moe.py :: Qwen4MoeTextModel (L1579)",
+      shapes: [
+        ["输入 input_ids", `[B, T] (词表大小 ${s.vocab.toLocaleString()})`],
+        ["Embedding 输出", `[B, T, ${s.D}]`],
+        ["展开为 4 流", `[B, T, ${s.hc} × ${s.D} = ${s.hc * s.D}]`],
+      ],
+      desc: "输入 token ID 经标准词嵌入得到 [B, T, D] 后，沿通道维复制展开为 hc_count = 4 条并行残差流进入 Decoder 栈；同时原始离散 input_ids 会旁路传给第 2 层的 PLE / Engram 模块用于 N-gram 查表。",
+      formula: `E = Embed(input_ids)              # [B, T, ${s.D}]\nH_0 = repeat(E, hc_count=${s.hc})       # [B, T, ${s.hc * s.D}]`
+    },
+    ple: {
+      title: "PLE / Engram 层（Per-Layer N-gram Embedding）",
+      badge: "⭐ 条件记忆查表 (Layer 2)", badgeBg: "var(--amber-bg)", badgeColor: "var(--amber)",
+      file: "modeling_qwen4_moe.py :: Qwen4MoeTextNGramEmbedding (L796) & Qwen4MoeTextPLELayer (L912)",
+      shapes: [
+        ["输入", `raw input_ids [B, T] + hyper_states [B, T, ${s.hc * s.D}]`],
+        ["哈希头数", `${s.ngramHeads} 个素数头 (2-gram 与 3-gram 各 ${s.ngramHeads/2} 头)`],
+        ["每头素数桶基数", `≥ ${s.ngramBase.toLocaleString()} (相邻不同素数防碰撞)`],
+        ["查表输出", `[B, T, ${s.pleDim}] → 门控 + Conv1d(d=3) → [B, T, ${s.hc * s.D}]`],
+      ],
+      desc: "直接把局部固定词组/实体记忆卸载到 O(1) 哈希查表中。对 2-gram / 3-gram 滑窗（遇 EOS 重置）做 XOR + 素数取模查表，再与当前层隐藏状态做点积上下文门控和空洞卷积后注入 4 条残差流。推理时查表仅依赖 input_ids，支持整表卸载到 CPU 内存！",
+      formula: `hash_h = ((t_i * m_0) XOR (t_{i-1} * m_1) ...) % Prime_h + offset_h\nemb    = NGramEmbedding(hash_h)                    # O(1) lookup\ngate   = sigmoid( signed_sqrt( (K_norm · Q_norm) / sqrt(D) ) )\nout    = gate * V + CausalConv1d(Norm(gate * V), dilation=3)\nH      = H + out                                   # 注入第 2 层`
+    },
+    linear: {
+      title: "Gated DeltaNet（线性注意力，占 3/4 层）",
+      badge: "O(N) 线性状态", badgeBg: "var(--blue-bg)", badgeColor: "var(--blue)",
+      file: "modeling_qwen4_moe.py :: Qwen4MoeTextGatedDeltaNet (L461)",
+      shapes: [
+        ["输入 (GatedResidual 汇聚)", `[B, T, ${s.D}]`],
+        ["Key / Value 头配置", `${s.linKH} K-heads × ${s.linDim} | ${s.linVH} V-heads × ${s.linDim}`],
+        ["固定状态矩阵 S_t", `[B, ${s.linVH}, ${s.linDim}, ${s.linDim}] (与序列长度 T 无关！)`],
+        ["因果卷积", `causal_conv1d(kernel_size=4)`],
+      ],
+      desc: "维护固定大小的循环记忆矩阵 S_t，无需随上下文增长 KV Cache。通过遗忘门 α_t 衰减旧记忆，并用 Delta Rule 误差修正项 β_t·k_t·(v_t - S^T k_t)^T 精准覆盖旧键值，在保持 O(1) 显存的同时显著强于传统 Mamba / Linear Attention。",
+      formula: `S_t = α_t * S_{t-1} + β_t * k_t ⊗ (v_t - (α_t * S_{t-1})^T k_t)\no_t = RMSNormGated( S_t^T q_t, gate=SiLU(z_t) )`
+    },
+    qsa: {
+      title: "Qwen Sparse Attention / QSA（每 4 层 1 层）",
+      badge: "百万级全局稀疏检索", badgeBg: "var(--purple-bg)", badgeColor: "var(--purple)",
+      file: "modeling_qwen4_moe.py :: Qwen4MoeTextQSAIndexer (L1295) & Qwen4MoeTextAttention (L1402)",
+      shapes: [
+        ["GQA 头配置", `${s.qHeads} Q-heads / ${s.kvHeads} KV-heads, head_dim=${s.headDim}`],
+        ["块压缩索引器", `compress_ratio=4, top-K budget=${s.idxBudget} 块`],
+        ["位置编码", `Partial RoPE (仅前 25% 维度旋转)`],
+        ["输出门控", `output_gate_type = "sigmoid"`],
+      ],
+      desc: "每 3 层线性注意力后放置 1 层 QSA，负责长距离精确检索（如大海捞针）。轻量级 QSA Indexer 先对压缩后的 Key 块快速打分，只选出 Top-Budget 最相关历史块执行稀疏注意力，并附带 Sigmoid 输出门控抑制 Attention Sink。",
+      formula: `block_scores = QSAIndexer(Q_idx, Compressed_K)     # 4× 压缩块粗排\ntop_blocks   = TopK(block_scores, budget=${s.idxBudget})\nattn_out     = SparseAttn(Q_rope25%, K[top_blocks], V[top_blocks])\nout          = W_o( attn_out * sigmoid(W_gate(x)) )`
+    },
+    moe: {
+      title: "细粒度稀疏 MoE + 共享专家",
+      badge: "稀疏条件计算", badgeBg: "var(--emerald-bg)", badgeColor: "var(--emerald)",
+      file: "modeling_qwen4_moe.py :: Qwen4MoeTextSparseMoeBlock (L728)",
+      shapes: [
+        ["输入 / 输出", `[B, T, ${s.D}] → [B, T, ${s.D}]`],
+        ["专家配置", s.experts],
+        ["负载均衡损失", `router_aux_loss_coef = 0.001 (自动合入 out.loss)`],
+      ],
+      desc: "每个 token 经过 Top-K Router 仅激活极少数细粒度 SwiGLU 专家，同时并联一个常驻激活的共享专家（Shared Expert）承载通用知识，既扩充了总知识容量，又把单 token 计算量压到极低。",
+      formula: `probs, topk_idx = TopKRouter(x)                    # 归一化路由权重\ny_routed = Σ_{e ∈ topk} probs_e * SwiGLU_e(x)\ny_shared = sigmoid(W_sg(x)) * SwiGLU_shared(x)\ny        = y_routed + y_shared`
+    },
+    gr: {
+      title: "GatedResidual（4 流超连接门控残差）",
+      badge: "多流梯度高速公路", badgeBg: "var(--rose-bg)", badgeColor: "var(--rose)",
+      file: "modeling_qwen4_moe.py :: Qwen4MoeTextGatedResidual (L1494)",
+      shapes: [
+        ["并行残差流", `hc_count = ${s.hc}, 总宽 ${s.hc * s.D}`],
+        ["低秩路由瓶颈", `${s.hc * s.D} → ${s.hcLow} → ${s.hc * s.D}`],
+        ["回写标量门控", `α = 2 * sigmoid(W_inj(h_norm) / ${s.hc}) ∈ [B, T, ${s.hc}]`],
+      ],
+      desc: "在每个 Attention 与 MoE 子层前后执行“多流汇聚 → 子层计算 → 门控回写”，为不同层、不同语义特征提供多条独立残差车道，极大提升深层混合架构与 MoE 的训练稳定性。",
+      formula: `h_n = GroupRMSNorm(H, group_size=${s.D})\nW_in = sigmoid(W_up(SiLU(W_down(h_n) / ${s.hc})))\nx = mean_stream(W_in * h_n)                        # [B, T, ${s.D}]\nH_next = H + Flatten( α * Block(x) )               # [B, T, ${s.hc * s.D}]`
+    },
+    head: {
+      title: "最终流汇聚 + RMSNorm + LM Head",
+      badge: "输出层", badgeBg: "var(--rose-bg)", badgeColor: "var(--rose)",
+      file: "modeling_qwen4_moe.py :: Qwen4MoeForCausalLM (L2485)",
+      shapes: [
+        ["输入", `hyper_states [B, T, ${s.hc * s.D}]`],
+        ["Final GatedResidual", `汇聚回单流 [B, T, ${s.D}]`],
+        ["Logits 输出", `[B, T, ${s.vocab.toLocaleString()}]`],
+      ],
+      desc: "最后一层输出经一个不带回写分支的 GatedResidual(use_combine=False) 聚合 4 条残差流回 [B, T, D]，经 RMSNorm 后映射到词表维度输出下一个 token 的概率分布。",
+      formula: `x_final = FinalGatedResidual(H_L)     # [B, T, ${s.D}]\nlogits  = LMHead(RMSNorm(x_final))    # [B, T, ${s.vocab}]`
+    }
+  };
+}
+
+function renderKPIs() {
+  const s = SCALES[currentScale];
+  const items = [
+    ["当前视图模型", s.name, `词表: ${s.vocab.toLocaleString()} | D=${s.D}`],
+    ["总参数 / 激活参数", s.total, `激活: ${s.active}`],
+    ["混合注意力结构", `${s.layers} 层 (3:1)`, "3×Gated DeltaNet + 1×QSA"],
+    ["Engram / PLE 记忆", s.ple, `Layer 2 · ${s.ngramHeads} 素数哈希头`],
+    ["稀疏 MoE 架构", s.experts, `4 流 GatedResidual (lowrank=${s.hcLow})`],
+  ];
+  document.getElementById("kpi-strip").innerHTML = items.map(([l, v, sub]) =>
+    `<div class="kpi"><div class="label">${l}</div><div class="val">${v}</div><div class="sub">${sub}</div></div>`
+  ).join("");
+}
+
+function renderOverviewSVG() {
+  const s = SCALES[currentScale];
+  const svg = document.getElementById("overview-svg");
+  let y = 18;
+  const parts = [];
+  parts.push(`<defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+    </marker>
+  </defs>`);
+
+  // Input + Embedding node
+  parts.push(`
+    <g class="node ${selectedModule==='embed'?'selected':''}" onclick="selectModule('embed')">
+      <rect class="box" x="150" y="${y}" width="380" height="46" rx="10" fill="rgba(251,113,133,0.14)" stroke="#fb7185" stroke-width="1.5"/>
+      <text x="340" y="${y+20}" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Input Tokens [B, T] → Embedding → 展开 4 流超连接</text>
+      <text x="340" y="${y+37}" text-anchor="middle" fill="#fda4af" font-size="11">hyper_states: [B, T, ${s.hc} × ${s.D} = ${s.hc*s.D}]</text>
+    </g>
+  `);
+  const embedMidY = y + 23;
+  y += 66;
+  parts.push(`<line x1="340" y1="${y-20}" x2="340" y2="${y}" stroke="#64748b" stroke-width="1.8" marker-end="url(#arr)"/>`);
+
+  // Layer stack
+  let pleTargetY = 0;
+  s.layerStack.forEach((layer, i) => {
+    const isQSA = layer.type === "qsa";
+    const stroke = isQSA ? "#a78bfa" : "#38bdf8";
+    const fill = isQSA ? "rgba(167,139,250,0.14)" : "rgba(56,189,248,0.12)";
+    const modKey = isQSA ? "qsa" : "linear";
+    const h = layer.ple ? 52 : 44;
+
+    if (layer.ple) pleTargetY = y + h / 2;
+
+    parts.push(`
+      <g class="node ${selectedModule===modKey?'selected':''}" onclick="selectModule('${modKey}')">
+        <rect class="box" x="150" y="${y}" width="265" height="${h}" rx="9" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+        <text x="282" y="${y+19}" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">${layer.label}</text>
+        <text x="282" y="${y+35}" text-anchor="middle" fill="${isQSA?'#c4b5fd':'#7dd3fc'}" font-size="10.5">${isQSA ? 'GatedResidual → QSA (稀疏全局) → 4流回写' : 'GatedResidual → Gated DeltaNet (线性) → 4流回写'}</text>
+      </g>
+    `);
+
+    // MoE block beside each layer
+    parts.push(`
+      <g class="node ${selectedModule==='moe'?'selected':''}" onclick="selectModule('moe')">
+        <rect class="box" x="427" y="${y}" width="103" height="${h}" rx="9" fill="rgba(52,211,153,0.14)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="478" y="${y+20}" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">Sparse MoE</text>
+        <text x="478" y="${y+36}" text-anchor="middle" fill="#6ee7b7" font-size="10">${currentScale==='mini'?'16选2+共享':'256选8+共享'}</text>
+      </g>
+      <line x1="415" y1="${y+h/2}" x2="427" y2="${y+h/2}" stroke="#64748b" stroke-width="1.5"/>
+    `);
+
+    if (layer.ple) {
+      parts.push(`
+        <g class="node ${selectedModule==='ple'?'selected':''}" onclick="selectModule('ple')">
+          <rect class="box" x="12" y="${y-2}" width="118" height="${h+4}" rx="9" fill="rgba(251,191,36,0.18)" stroke="#fbbf24" stroke-width="1.8"/>
+          <text x="71" y="${y+18}" text-anchor="middle" fill="#fde68a" font-size="11.5" font-weight="700">⭐ PLE / Engram</text>
+          <text x="71" y="${y+34}" text-anchor="middle" fill="#fef3c7" font-size="10">N-gram 哈希查表</text>
+          <text x="71" y="${y+47}" text-anchor="middle" fill="#fbbf24" font-size="9.5">${s.ple}</text>
+        </g>
+        <line x1="130" y1="${y+h/2}" x2="150" y2="${y+h/2}" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-amber)"/>
+      `);
+    }
+
+    y += h + 12;
+    if (i < s.layerStack.length - 1) {
+      parts.push(`<line x1="340" y1="${y-12}" x2="340" y2="${y}" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>`);
+    }
+  });
+
+  // Bypass line from raw input_ids to PLE/Engram
+  parts.push(`
+    <path d="M 150 ${embedMidY} L 71 ${embedMidY} L 71 ${pleTargetY - 28}" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-amber)"/>
+    <text x="64" y="${embedMidY + 48}" fill="#fbbf24" font-size="10" text-anchor="end">raw input_ids</text>
+  `);
+
+  // GatedResidual side badge
+  parts.push(`
+    <g class="node ${selectedModule==='gr'?'selected':''}" onclick="selectModule('gr')">
+      <rect class="box" x="548" y="130" width="118" height="310" rx="10" fill="rgba(251,113,133,0.10)" stroke="#fb7185" stroke-width="1.4" stroke-dasharray="5 3"/>
+      <text x="607" y="255" text-anchor="middle" fill="#fda4af" font-size="12" font-weight="700">GatedResidual</text>
+      <text x="607" y="275" text-anchor="middle" fill="#fecdd3" font-size="10.5">4 条并行残差流</text>
+      <text x="607" y="294" text-anchor="middle" fill="#94a3b8" font-size="10">每层 Attn 与 MoE</text>
+      <text x="607" y="310" text-anchor="middle" fill="#94a3b8" font-size="10">均做 4流↔单流</text>
+      <text x="607" y="326" text-anchor="middle" fill="#94a3b8" font-size="10">动态门控路由</text>
+    </g>
+  `);
+
+  // Output Head
+  parts.push(`<line x1="340" y1="${y-12}" x2="340" y2="${y+4}" stroke="#64748b" stroke-width="1.8" marker-end="url(#arr)"/>`);
+  y += 6;
+  parts.push(`
+    <g class="node ${selectedModule==='head'?'selected':''}" onclick="selectModule('head')">
+      <rect class="box" x="150" y="${y}" width="380" height="48" rx="10" fill="rgba(251,113,133,0.14)" stroke="#fb7185" stroke-width="1.5"/>
+      <text x="340" y="${y+20}" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Final GatedResidual (4流→单流) → RMSNorm → LM Head</text>
+      <text x="340" y="${y+37}" text-anchor="middle" fill="#fda4af" font-size="11">logits: [B, T, ${s.vocab.toLocaleString()}]</text>
+    </g>
+  `);
+
+  svg.setAttribute("viewBox", `0 0 680 ${y + 66}`);
+  svg.innerHTML = parts.join("");
+}
+
+function renderInspector() {
+  const s = SCALES[currentScale];
+  const doc = getModuleDocs(s)[selectedModule];
+  document.getElementById("inspector-body").innerHTML = `
+    <span class="inspector-badge" style="background:${doc.badgeBg};color:${doc.badgeColor}">${doc.badge}</span>
+    <h3 style="margin:4px 0 8px;font-size:18px;">${doc.title}</h3>
+    <div style="font-size:12px;color:#93c5fd;font-family:monospace;margin-bottom:10px;">📄 ${doc.file}</div>
+    <p style="font-size:13.5px;color:#dbe4f3;margin:0 0 12px;">${doc.desc}</p>
+    <div class="kv-list">
+      ${doc.shapes.map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join("")}
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-top:12px;font-weight:600;">核心计算公式 / 伪代码：</div>
+    <div class="code-box">${doc.formula}</div>
+  `;
+}
+
+function renderLayerSVG() {
+  const s = SCALES[currentScale];
+  const isPLE = currentLayerMode === "ple_linear";
+  const svg = document.getElementById("layer-svg");
+  const attnColor = isPLE ? "#38bdf8" : "#a78bfa";
+  const attnFill = isPLE ? "rgba(56,189,248,0.15)" : "rgba(167,139,250,0.16)";
+  const attnTitle = isPLE ? "Gated DeltaNet (linear_attention)" : "Qwen Sparse Attention / QSA (indexed_attention)";
+  const attnSub = isPLE
+    ? `causal_conv1d(k=4) → 固定状态 S_t (${s.linVH}×${s.linDim}×${s.linDim}) → RMSNormGated`
+    : `QSA Indexer (4×压缩块 Top-${s.idxBudget}) → Partial RoPE (25%) → Sigmoid Gate`;
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+      </marker>
+      <marker id="a2-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+      </marker>
+    </defs>
+
+    <!-- 4 parallel residual stream rails -->
+    <rect x="30" y="20" width="1060" height="50" rx="10" fill="rgba(251,113,133,0.12)" stroke="#fb7185" stroke-width="1.4"/>
+    <text x="560" y="42" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">输入 4 条并行超连接残差流 hyper_states: [B, T, 4 × ${s.D} = ${4*s.D}]</text>
+    <text x="560" y="60" text-anchor="middle" fill="#fda4af" font-size="11.5">Stream 0 [D=${s.D}]   |   Stream 1 [D=${s.D}]   |   Stream 2 [D=${s.D}]   |   Stream 3 [D=${s.D}]</text>
+
+    <!-- Residual highway on left -->
+    <line x1="90" y1="70" x2="90" y2="530" stroke="#fb7185" stroke-width="3" stroke-dasharray="6 4"/>
+    <text x="42" y="305" fill="#fda4af" font-size="11" transform="rotate(-90 42 305)" text-anchor="middle">4-Stream Residual Highway [B, T, ${4*s.D}]</text>
+
+    ${isPLE ? `
+    <!-- PLE Block -->
+    <rect x="140" y="92" width="930" height="86" rx="12" fill="rgba(251,191,36,0.14)" stroke="#fbbf24" stroke-width="1.8"/>
+    <text x="165" y="116" fill="#fde68a" font-size="13.5" font-weight="700">⭐ Step A: PLE / Engram 条件记忆注入（仅在 Layer 2 执行）</text>
+    <rect x="165" y="128" width="210" height="38" rx="8" fill="#0d1426" stroke="#fbbf24"/>
+    <text x="270" y="145" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="600">raw input_ids [B, T]</text>
+    <text x="270" y="160" text-anchor="middle" fill="#fcd34d" font-size="10">2/3-gram 滑窗 + ${s.ngramHeads} 头素数哈希</text>
+    <line x1="375" y1="147" x2="410" y2="147" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#a2-amber)"/>
+
+    <rect x="412" y="128" width="235" height="38" rx="8" fill="#0d1426" stroke="#fbbf24"/>
+    <text x="529" y="145" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="600">NGramEmbedding O(1) 查表</text>
+    <text x="529" y="160" text-anchor="middle" fill="#fcd34d" font-size="10">[B, T, ${s.pleDim}] → K(4流) & 共享 V</text>
+    <line x1="647" y1="147" x2="682" y2="147" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#a2-amber)"/>
+
+    <rect x="684" y="128" width="360" height="38" rx="8" fill="#0d1426" stroke="#fbbf24"/>
+    <text x="864" y="145" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="600">Context Gate σ(K·Q/√D) * V + Dilated Conv1d(d=3)</text>
+    <text x="864" y="160" text-anchor="middle" fill="#fcd34d" font-size="10">残差直接加回全部 4 条流 H = H + PLE(H, input_ids)</text>
+    <line x1="140" y1="135" x2="90" y2="135" stroke="#fbbf24" stroke-width="2"/>
+    <circle cx="90" cy="135" r="8" fill="#fbbf24"/><text x="90" y="139" text-anchor="middle" fill="#090e1a" font-size="12" font-weight="900">+</text>
+    ` : `
+    <rect x="140" y="102" width="930" height="52" rx="10" fill="rgba(148,163,184,0.08)" stroke="#475569" stroke-dasharray="5 4"/>
+    <text x="605" y="133" text-anchor="middle" fill="#94a3b8" font-size="13">（第 4 层不含 PLE / Engram，直接进入注意力子层）</text>
+    `}
+
+    <!-- Step B: Attention Sublayer -->
+    <rect x="140" y="200" width="930" height="122" rx="12" fill="${attnFill}" stroke="${attnColor}" stroke-width="1.6"/>
+    <text x="165" y="224" fill="#fff" font-size="13.5" font-weight="700">Step B: 注意力子层（GatedResidual 汇聚 → ${attnTitle} → 4 流门控回写）</text>
+
+    <rect x="165" y="240" width="215" height="62" rx="8" fill="#0d1426" stroke="#fb7185"/>
+    <text x="272" y="261" text-anchor="middle" fill="#fda4af" font-size="11.5" font-weight="700">GatedResidual 汇聚</text>
+    <text x="272" y="278" text-anchor="middle" fill="#cbd5e1" font-size="10.5">GroupRMSNorm + 低秩 ${4*s.D}→${s.hcLow}</text>
+    <text x="272" y="294" text-anchor="middle" fill="#fff" font-size="10.5">输出单流 [B, T, ${s.D}]</text>
+    <line x1="380" y1="271" x2="415" y2="271" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#a2)"/>
+
+    <rect x="417" y="240" width="415" height="62" rx="8" fill="#0d1426" stroke="${attnColor}"/>
+    <text x="624" y="263" text-anchor="middle" fill="#fff" font-size="12.5" font-weight="700">${attnTitle}</text>
+    <text x="624" y="284" text-anchor="middle" fill="${attnColor}" font-size="11">${attnSub}</text>
+    <line x1="832" y1="271" x2="867" y2="271" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#a2)"/>
+
+    <rect x="869" y="240" width="175" height="62" rx="8" fill="#0d1426" stroke="#fb7185"/>
+    <text x="956" y="261" text-anchor="middle" fill="#fda4af" font-size="11.5" font-weight="700">4 流广播回写</text>
+    <text x="956" y="278" text-anchor="middle" fill="#cbd5e1" font-size="10.5">α = 2σ(W_inj(h)/4)</text>
+    <text x="956" y="294" text-anchor="middle" fill="#fff" font-size="10.5">H = H + α · out</text>
+    <line x1="140" y1="271" x2="90" y2="271" stroke="#fb7185" stroke-width="2"/>
+    <circle cx="90" cy="271" r="8" fill="#fb7185"/><text x="90" y="275" text-anchor="middle" fill="#090e1a" font-size="12" font-weight="900">+</text>
+
+    <!-- Step C: MoE Sublayer -->
+    <rect x="140" y="348" width="930" height="145" rx="12" fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1.6"/>
+    <text x="165" y="372" fill="#fff" font-size="13.5" font-weight="700">Step C: 稀疏前馈子层（GatedResidual 汇聚 → Routed MoE + Shared Expert → 4 流门控回写）</text>
+
+    <rect x="165" y="392" width="215" height="78" rx="8" fill="#0d1426" stroke="#fb7185"/>
+    <text x="272" y="418" text-anchor="middle" fill="#fda4af" font-size="11.5" font-weight="700">GatedResidual 汇聚</text>
+    <text x="272" y="436" text-anchor="middle" fill="#cbd5e1" font-size="10.5">4 流 [${4*s.D}] → 单流 [${s.D}]</text>
+    <text x="272" y="454" text-anchor="middle" fill="#94a3b8" font-size="10">同时生成回写权重 α_mlp</text>
+    <line x1="380" y1="431" x2="415" y2="431" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#a2)"/>
+
+    <rect x="417" y="388" width="415" height="40" rx="8" fill="#0d1426" stroke="#34d399"/>
+    <text x="624" y="405" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">Top-K 路由专家 (${currentScale==='mini'?'16 选 2, dim=256':'256 选 8, dim=512'})</text>
+    <text x="624" y="421" text-anchor="middle" fill="#6ee7b7" font-size="10">仅激活少数专家 + router_aux_loss 负载均衡</text>
+
+    <rect x="417" y="436" width="415" height="40" rx="8" fill="#0d1426" stroke="#10b981"/>
+    <text x="624" y="453" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">常驻共享专家 Shared Expert (dim=${currentScale==='mini'?256:512})</text>
+    <text x="624" y="469" text-anchor="middle" fill="#6ee7b7" font-size="10">每个 token 必经，承载通用语言能力 + 独立门控</text>
+
+    <line x1="832" y1="431" x2="867" y2="431" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#a2)"/>
+    <rect x="869" y="392" width="175" height="78" rx="8" fill="#0d1426" stroke="#fb7185"/>
+    <text x="956" y="418" text-anchor="middle" fill="#fda4af" font-size="11.5" font-weight="700">求和 & 4 流回写</text>
+    <text x="956" y="436" text-anchor="middle" fill="#cbd5e1" font-size="10.5">y = y_routed + y_shared</text>
+    <text x="956" y="454" text-anchor="middle" fill="#fff" font-size="10.5">H_out = H + α_mlp · y</text>
+    <line x1="140" y1="431" x2="90" y2="431" stroke="#fb7185" stroke-width="2"/>
+    <circle cx="90" cy="431" r="8" fill="#fb7185"/><text x="90" y="435" text-anchor="middle" fill="#090e1a" font-size="12" font-weight="900">+</text>
+
+    <!-- Output rail -->
+    <rect x="30" y="518" width="1060" height="42" rx="10" fill="rgba(251,113,133,0.12)" stroke="#fb7185" stroke-width="1.4"/>
+    <text x="560" y="544" text-anchor="middle" fill="#fff" font-size="13.5" font-weight="700">输出到下一层的 4 条并行残差流: [B, T, ${4*s.D}]</text>
+  `;
+}
+
+// === PLE / Engram Hash Simulator ===
+function isPrime(n) {
+  if (n < 2) return false;
+  for (let i = 2; i * i <= n; i++) if (n % i === 0) return false;
+  return true;
+}
+function nextNPrimes(start, count) {
+  const res = [];
+  let x = start;
+  while (res.length < count) {
+    if (isPrime(x)) res.push(x);
+    x++;
+  }
+  return res;
+}
+function fakeTokenId(tok) {
+  if (tok === "<|im_end|>") return 2;
+  let h = 131;
+  for (let i = 0; i < tok.length; i++) h = (h * 131 + tok.charCodeAt(i)) % 6390;
+  return h + 10;
+}
+
+let simTokens = [];
+let simSelectedIdx = 4;
+
+function renderSimulator() {
+  const raw = document.getElementById("sim-text").value.trim();
+  simTokens = raw ? raw.split(/\s+/) : ["MiniMind", "Qwen4"];
+  if (simSelectedIdx >= simTokens.length) simSelectedIdx = simTokens.length - 1;
+  drawSimStrip();
+  drawSimDetail();
+}
+
+function drawSimStrip() {
+  const strip = document.getElementById("tok-strip");
+  strip.innerHTML = simTokens.map((t, i) => {
+    const id = fakeTokenId(t);
+    const isEos = t === "<|im_end|>";
+    return `<div class="tok-chip ${i===simSelectedIdx?'active':''} ${isEos?'eos':''}" onclick="simSelectedIdx=${i};drawSimStrip();drawSimDetail();">
+      ${t.replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+      <small>pos=${i} · id=${id}</small>
+    </div>`;
+  }).join("");
+}
+
+function drawSimDetail() {
+  const s = SCALES[currentScale];
+  const ids = simTokens.map(fakeTokenId);
+  const idx = simSelectedIdx;
+  // Find segment start after last EOS (<|im_end|>, id=2)
+  let segStart = 0;
+  for (let i = 0; i < idx; i++) if (ids[i] === 2) segStart = i + 1;
+
+  const getShifted = (shift) => (idx - shift >= segStart) ? { tok: simTokens[idx - shift], id: ids[idx - shift], reset: false } : { tok: "<|im_end|>", id: 2, reset: true };
+  const t0 = getShifted(0), t1 = getShifted(1), t2 = getShifted(2);
+
+  const primes = nextNPrimes(s.ngramBase, s.ngramHeads);
+  const mults = [1000003, 1000033, 1000037];
+  let offset = 0;
+  const rows = [];
+  const headsPer = s.ngramHeads / 2;
+
+  for (let h = 0; h < s.ngramHeads; h++) {
+    const n = h < headsPer ? 2 : 3;
+    const p = primes[h];
+    const mix2 = ((t0.id * mults[0]) ^ (t1.id * mults[1])) >>> 0;
+    const mix = n === 2 ? mix2 : ((mix2 ^ (t2.id * mults[2])) >>> 0);
+    const bucket = mix % p;
+    const finalIdx = bucket + offset;
+    rows.push({ h, n, p, offset, bucket, finalIdx, gram: n === 2 ? `(${t1.tok}, ${t0.tok})` : `(${t2.tok}, ${t1.tok}, ${t0.tok})` });
+    offset += p;
+  }
+
+  document.getElementById("sim-detail").innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:12px;">
+      <div class="code-box" style="margin:0;">当前选中位置 pos=${idx}: <strong>${simTokens[idx].replace(/</g,'&lt;')}</strong> (id=${t0.id})
+当前段落起点 seg_start = ${segStart}（遇到 &lt;|im_end|&gt; 自动隔断！）
+2-gram 窗口: (${t1.tok.replace(/</g,'&lt;')} [${t1.id}]${t1.reset?' ⬅ 边界填充EOS':''}, ${t0.tok.replace(/</g,'&lt;')} [${t0.id}])
+3-gram 窗口: (${t2.tok.replace(/</g,'&lt;')} [${t2.id}]${t2.reset?' ⬅ 边界填充EOS':''}, ${t1.tok.replace(/</g,'&lt;')} [${t1.id}], ${t0.tok.replace(/</g,'&lt;')} [${t0.id}])</div>
+      <div class="code-box" style="margin:0;">查表维度 (${s.name}):
+• 哈希头总数: ${s.ngramHeads}（2-gram × ${headsPer} + 3-gram × ${headsPer}）
+• 单头向量维: ${s.pleDim / s.ngramHeads} → 拼接总维: ${s.pleDim}
+• 查表耗时: O(1)（与上下文长度无关，推理可卸载到 CPU 内存）</div>
+    </div>
+    <table>
+      <thead>
+        <tr><th>哈希头</th><th>N-gram 类型</th><th>参与 Token 窗口</th><th>素数桶大小 P_h</th><th>段内桶号 (hash % P_h)</th><th>全局 Embedding 行号</th></tr>
+      </thead>
+      <tbody>
+        ${rows.map(r => `<tr>
+          <td class="mono">Head #${r.h}</td>
+          <td><span style="color:${r.n===2?'#38bdf8':'#fbbf24'};font-weight:700;">${r.n}-gram</span></td>
+          <td class="mono">${r.gram.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</td>
+          <td class="mono">${r.p.toLocaleString()}</td>
+          <td class="mono">${r.bucket.toLocaleString()}</td>
+          <td class="mono" style="color:#34d399;font-weight:700;">${r.finalIdx.toLocaleString()}</td>
+        </tr>`).join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+function renderParamBars() {
+  const models = [
+    {
+      name: "Mini-Qwen4-MoE-80M（本仓库默认）",
+      total: "79.72 M（激活 35.68 M = 44.8%）",
+      segs: [
+        { label: "共享/骨干 19.6M", pct: 24.6, color: "#38bdf8" },
+        { label: "PLE/Engram 9.8M", pct: 12.2, color: "#fbbf24" },
+        { label: "激活路由专家 6.3M", pct: 7.9, color: "#34d399" },
+        { label: "未激活路由专家 44.0M", pct: 55.3, color: "#334155", textColor: "#cbd5e1" },
+      ]
+    },
+    {
+      name: "MiniMind-3 (Qwen3 Dense 64M)",
+      total: "63.91 M（激活 63.91 M = 100%）",
+      segs: [
+        { label: "全量激活参数 63.9M (100%)", pct: 100, color: "#a78bfa" },
+      ]
+    },
+    {
+      name: "官方 Qwen4-35B-A3B（含 20.5B PLE）",
+      total: "总存储 ~55.5B（单 token 仅激活 ~3.8B）",
+      segs: [
+        { label: "激活主干+专家 3.8B", pct: 6.8, color: "#34d399" },
+        { label: "未激活路由专家 ~31.2B", pct: 56.2, color: "#334155", textColor: "#cbd5e1" },
+        { label: "PLE/Engram 查表 ~20.5B (O(1)查表)", pct: 37.0, color: "#fbbf24" },
+      ]
+    }
+  ];
+  document.getElementById("param-bars").innerHTML = models.map(m => `
+    <div class="bar-group">
+      <div class="bar-label"><strong>${m.name}</strong><span style="color:var(--muted)">${m.total}</span></div>
+      <div class="bar-track">
+        ${m.segs.map(seg => `<div class="bar-seg" style="width:${seg.pct}%;background:${seg.color};color:${seg.textColor||'#090e1a'}" title="${seg.label}">${seg.pct >= 11 ? seg.label : ''}</div>`).join("")}
+      </div>
+    </div>
+  `).join("");
+}
+
+function setScale(scale) {
+  currentScale = scale;
+  document.getElementById("btn-mini").classList.toggle("active", scale === "mini");
+  document.getElementById("btn-35b").classList.toggle("active", scale === "official");
+  renderKPIs();
+  renderOverviewSVG();
+  renderInspector();
+  renderLayerSVG();
+  drawSimDetail();
+}
+
+function selectModule(key) {
+  selectedModule = key;
+  renderOverviewSVG();
+  renderInspector();
+}
+
+function setLayerMode(mode) {
+  currentLayerMode = mode;
+  document.getElementById("btn-l2").classList.toggle("active", mode === "ple_linear");
+  document.getElementById("btn-l4").classList.toggle("active", mode === "qsa");
+  renderLayerSVG();
+}
+
+function switchTab(id, btn) {
+  document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  document.getElementById("tab-" + id).classList.add("active");
+  btn.classList.add("active");
+}
+
+// Init
+renderKPIs();
+renderOverviewSVG();
+renderInspector();
+renderLayerSVG();
+renderSimulator();
+renderParamBars();
+</script>
+</body>
+</html>
