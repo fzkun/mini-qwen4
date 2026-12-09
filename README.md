@@ -171,6 +171,41 @@ python scripts/eval_chat.py --model_dir ./out/sft --interactive
 
 ---
 
+## 🧰 技术栈、核心框架与企业迁移对照
+
+本项目采用 **「1:1 缩小前沿模型架构 + 统一 MiniMind 纯文本/多模态数据集 + 工业级配置驱动引擎」** 的方式组织训练全链路（Pretrain → SFT → DPO → GRPO/CISPO → VL Align → VL SFT）：
+
+### 1. 本项目实际使用的核心框架与工具
+
+| 层级 | 框架 / 工具 | GitHub 地址 | 用途说明 |
+| :--- | :--- | :--- | :--- |
+| **训练与分布式** | **PyTorch** | [pytorch/pytorch](https://github.com/pytorch/pytorch) | 底层自动微分、`torch.amp`（BF16 / 安全 FP16）、`fused AdamW`、TF32、`torch.compile`，以及 `DDP` / `FSDP` 多卡扩展 |
+| **模型与视觉基座** | **Transformers** | [huggingface/transformers](https://github.com/huggingface/transformers) | 原生 `Qwen4MoeForCausalLM` 架构、`SiglipVisionModel` 视觉编码器、Chat Template 与标准 HF 导出 |
+| **线性注意力加速** | **Flash Linear Attention (`fla`)** | [fla-org/flash-linear-attention](https://github.com/fla-org/flash-linear-attention) | 为 Qwen4 Gated DeltaNet 提供 Triton/CUDA 融合加速算子（`sm>=80` 自动开启，T4 自动安全回退） |
+| **动态算子分发** | **HF Kernels** | [huggingface/kernels](https://github.com/huggingface/kernels) | 按 GPU 架构自动拉取并挂载 `kernels-community` 预编译融合算子 |
+| **张量操作** | **einops** | [arogozhnikov/einops](https://github.com/arogozhnikov/einops) | 清晰表达多头注意力、MoE 路由与视觉空间合并维度变换 |
+| **数据流与打包** | **Datasets** | [huggingface/datasets](https://github.com/huggingface/datasets) | 高效读取 JSONL 以及 `streaming=True` 流式读取 MiniMind-V 9 GB Parquet 图文数据集（配合 `np.memmap` 零 padding 打包） |
+| **图像与权重格式** | **Pillow** / **Safetensors** | [python-pillow/Pillow](https://github.com/python-pillow/Pillow) / [huggingface/safetensors](https://github.com/huggingface/safetensors) | 多模态图像解码预处理；安全零拷贝导出 LLM 与 Vision Projector 权重（自动保护 PLE `int64` buffer） |
+| **声明式配置** | **PyYAML** | [yaml/pyyaml](https://github.com/yaml/pyyaml) | 驱动 `recipes/` 下各阶段 YAML 配方与可恢复 DAG 流水线配置 |
+| **实验可视化** | **SwanLab** | [SwanHubX/SwanLab](https://github.com/SwanHubX/SwanLab) | 实时监控 Loss、CE/Aux Loss、梯度范数、吞吐、RL 奖励/KL/策略熵，支持断连后无缝续接同一条 Run |
+| **模型与数据托管** | **Hugging Face Hub** | [huggingface/huggingface_hub](https://github.com/huggingface/huggingface_hub) | 拉取 MiniMind / MiniMind-V 官方数据集与 SigLIP 权重，以及发布训练完成的模型 |
+| **Colab 远程运维** | **Google Colab CLI** | [googlecolab/google-colab-cli](https://github.com/googlecolab/google-colab-cli) | 本地终端创建/管理 Colab GPU 会话（`colab new/ssh/exec/drivemount/stop`）、SSH 远程部署与 Kernel 保活 |
+| **极速包管理** | **uv** | [astral-sh/uv](https://github.com/astral-sh/uv) | 秒级解析并拉齐 Colab / 本地 Python 训练依赖环境 |
+
+### 2. 企业多卡生产环境迁移对照
+
+本仓库 `mini_qwen4/` 自研的工业级引擎层（YAML 配方、Single/DDP/FSDP Runtime、原子 Checkpoint/镜像、DAG 编排、可插拔 RewardRegistry）专门对齐企业框架设计，迁移到多机多卡集群时可直接对应衔接：
+
+| 生产阶段 | 工业界主流框架 | GitHub 地址 | 典型用途 |
+| :--- | :--- | :--- | :--- |
+| **多卡 SFT / 多模态 VLM** | **ms-swift** / **LLaMA-Factory** | [modelscope/ms-swift](https://github.com/modelscope/ms-swift) / [hiyouga/LLaMA-Factory](https://github.com/hiyouga/LLaMA-Factory) | Qwen/Qwen-VL/MoE 多卡全参 & LoRA、动态分辨率、Packing、Megatron-SWIFT |
+| **规模化在线 RL（GRPO/Agent）** | **verl** | [volcengine/verl](https://github.com/volcengine/verl) | Ray + vLLM/SGLang 高并发 Rollout + FSDP/Megatron 混合调度 + 可验证 Reward |
+| **超大规模预训练（尤其 MoE）** | **Megatron-LM** / **TorchTitan** | [NVIDIA/Megatron-LM](https://github.com/NVIDIA/Megatron-LM) / [pytorch/torchtitan](https://github.com/pytorch/torchtitan) | 5D 并行（DP/TP/PP/CP/EP）、FP8 混合精度与高 MFU 集群训练 |
+| **多模态自动化评测** | **VLMEvalKit** | [open-compass/VLMEvalKit](https://github.com/open-compass/VLMEvalKit) | MMBench / MMMU / DocVQA / OCRBench / HallusionBench 标准化打分 |
+| **高吞吐推理部署** | **vLLM** | [vllm-project/vllm](https://github.com/vllm-project/vllm) | 生产级 OpenAI 兼容多模态与 MoE 推理服务部署 |
+
+---
+
 ## 🙏 致谢
 
 - 架构来源：[Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) & Hugging Face `transformers`
