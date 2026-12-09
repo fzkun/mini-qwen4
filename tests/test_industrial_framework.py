@@ -243,6 +243,23 @@ class TestIndustrialFramework(unittest.TestCase):
         doc = json.loads(r2.stdout)
         self.assertIn("registered_rewards", doc)
 
+    def test_eval_stage_metrics_and_verdicts(self):
+        from scripts.eval_stage import compute_bpb, compute_distinct_n, judge_verdict
+
+        bpb = compute_bpb(loss_nats=2.4, total_tokens=100, total_utf8_bytes=200)
+        self.assertGreater(bpb, 1.5)
+        self.assertLess(bpb, 2.0)
+
+        self.assertGreater(compute_distinct_n(["这是一个不重复的流畅中文测试句子。"], 4), 0.9)
+        self.assertLess(compute_distinct_n(["复读机复读机复读机复读机复读机"], 4), 0.4)
+
+        v_pass, _ = judge_verdict("pretrain", {"val_ppl": 11.2, "distinct_4": 0.85, "moe_dead_experts": 0})
+        self.assertEqual(v_pass, "PASS")
+        v_fail, _ = judge_verdict("dpo", {"win_rate": 0.42, "mean_margin": -0.1})
+        self.assertEqual(v_fail, "FAIL")
+        v_warn, _ = judge_verdict("vl", {"visual_concept_hit_rate": 0.45, "text_retention_distinct_4": 0.85})
+        self.assertEqual(v_warn, "WARN")
+
     def test_e2e_tiny_qwen4_pretrain_resume_and_sft(self):
         """Real end-to-end CPU smoke test on a shrunk Qwen4MoeForCausalLM (Pretrain -> Mirror -> Resume -> SFT)."""
         from mini_qwen4.config import (

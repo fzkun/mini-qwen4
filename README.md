@@ -6,6 +6,7 @@
 > - 🤗 **Hugging Face 纯文本权重（Pretrain / SFT / RL）**：[`fzkun/mini-qwen4-moe-80m`](https://huggingface.co/fzkun/mini-qwen4-moe-80m)（`main`=SFT，`pretrain`=预训练，`rl`=DPO+GRPO）
 > - 🖼️ **Hugging Face 多模态识图权重（SigLIP + Mini-Qwen4-MoE）**：[`fzkun/mini-qwen4-vl-moe-80m`](https://huggingface.co/fzkun/mini-qwen4-vl-moe-80m)
 > - 📊 **T4 全 6 阶段实测训练曲线与评测报告**：[docs/TRAINING_REPORT.md](./docs/TRAINING_REPORT.md)
+> - 📏 **6 阶段标准化评测方法与效果判断指南**：[docs/EVALUATION_GUIDE.md](./docs/EVALUATION_GUIDE.md)（含一键评测脚本 [scripts/eval_stage.py](./scripts/eval_stage.py)）
 > - 📖 **架构深度解析**：[docs/QWEN4_ARCHITECTURE_GUIDE.md](./docs/QWEN4_ARCHITECTURE_GUIDE.md)（逐层拆解 Gated DeltaNet、QSA、GatedResidual 4 流超连接、PLE/Engram 哈希查表与 Sparse+Shared MoE）
 > - 🎨 **交互式 HTML 架构图（可点选模块 + 实时 PLE/Engram 哈希模拟器）**：[docs/architecture_visualizer.html](./docs/architecture_visualizer.html) ｜ [🔗 在线浏览器直接预览](https://htmlpreview.github.io/?https://github.com/fzkun/mini-qwen4/blob/main/docs/architecture_visualizer.html)
 
@@ -63,6 +64,7 @@ mini-qwen4/
 ├── tests/                          # 自动化单元测试（不变量、断点镜像恢复、Reward、DAG 状态机）
 ├── scripts/
 │   ├── download_dataset.py         # 从 Hugging Face 下载 MiniMind 官方数据集
+│   ├── eval_stage.py               # 6 阶段统一自动化评测与 PASS/WARN/FAIL 诊断脚本
 │   └── eval_chat.py / eval_vl.py   # 纯文本对话与多模态 8 图识图评测脚本
 └── notebooks/
     └── mini_qwen4_colab.ipynb      # Colab 一键训练与评测 Notebook
