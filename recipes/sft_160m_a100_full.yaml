@@ -7,7 +7,7 @@ model:
   gradient_checkpointing: false
 
 data:
-  data_path: dataset/sft_t2t_mini.jsonl
+  data_path: dataset/sft_t2t.jsonl
   max_samples: 0
   max_seq_len: 768
   dynamic_pad: true
@@ -26,8 +26,8 @@ dist:
   use_compile: false
 
 train:
-  epochs: 2
-  batch_size: 16
+  epochs: 1
+  batch_size: 24
   accumulation_steps: 2
   log_interval: 100
   eval_interval: 2000

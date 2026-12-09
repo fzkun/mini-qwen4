@@ -12,7 +12,7 @@ stages:
   - name: sft_160m_full
     recipe: recipes/sft_160m_a100_full.yaml
     enabled: true
-    eval_command: python3 scripts/eval_stage.py --stage sft --model_dir ./out/sft_160m_full --data_path ./dataset/sft_t2t_mini.jsonl --max_val_samples 256
+    eval_command: python3 scripts/eval_stage.py --stage sft --model_dir ./out/sft_160m_full --data_path ./dataset/sft_t2t.jsonl --max_val_samples 256
 
   - name: dpo_160m_full
     recipe: recipes/dpo_160m_a100_full.yaml
