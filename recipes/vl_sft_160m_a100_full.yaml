@@ -1,0 +1,53 @@
+stage: vl
+
+model:
+  config_path: configs/mini_qwen4_moe_160m.json
+  tokenizer_dir: tokenizer
+  gradient_checkpointing: false
+
+data:
+  max_samples: 300000
+  max_seq_len: 384
+
+optim:
+  learning_rate: 8.0e-5
+  warmup_ratio: 0.05
+  weight_decay: 0.01
+  grad_clip: 1.0
+
+dist:
+  strategy: auto
+  dtype: auto
+
+train:
+  epochs: 1
+  batch_size: 16
+  accumulation_steps: 2
+  log_interval: 100
+  seed: 42
+
+vl:
+  vl_stage: sft
+  vision_model_id: google/siglip-base-patch16-224
+  from_vl: out/vl_160m_full_align
+  parquet_file: sft_i2t.parquet
+  text_sft_path: dataset/sft_t2t_mini.jsonl
+  text_mix_ratio: 0.2
+  llm_lr: 1.5e-5
+  merge_size: 2
+  freeze_vision: true
+  unfreeze_vision_last_n: 0
+
+checkpoint:
+  save_dir: out/vl_160m_full_sft
+  resume_path: checkpoints/vl_160m_full_sft_resume.pth
+  from_resume: true
+  save_interval: 1000
+  keep_last_k: 2
+  mirror_dir: ""
+  async_mirror: true
+  save_on_preempt: true
+
+tracking:
+  use_swanlab: true
+  swanlab_project: Mini-Qwen4-160M-A100-VL

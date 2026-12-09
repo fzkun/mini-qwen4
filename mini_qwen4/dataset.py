@@ -134,8 +134,8 @@ class PackedPretrainDataset(Dataset):
                         total_tokens += len(arr)
                     batch_texts.clear()
 
-                for idx, line in enumerate(fin):
-                    if max_samples > 0 and idx >= max_samples:
+                for idx, line in enumerate(fin, 1):
+                    if max_samples > 0 and idx > max_samples:
                         break
                     line = line.strip()
                     if not line:
@@ -143,6 +143,11 @@ class PackedPretrainDataset(Dataset):
                     batch_texts.append(str(json.loads(line)["text"]))
                     if len(batch_texts) >= BATCH_TOK:
                         flush_batch()
+                    if idx % 500000 == 0:
+                        print(
+                            f"   [Pack] processed {idx:,} docs -> {total_tokens / 1e6:.1f}M tokens...",
+                            flush=True,
+                        )
                 flush_batch()
             os.replace(tmp_path, bin_path)
 

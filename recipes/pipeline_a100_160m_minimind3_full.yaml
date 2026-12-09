@@ -1,0 +1,34 @@
+name: mini-qwen4-160m-a100-minimind3-full
+mirror_dir: /content/drive/MyDrive/mini_qwen4_160m_a100_full
+state_file: checkpoints/pipeline_a100_full_state.json
+auto_resume: true
+
+stages:
+  - name: pretrain_160m_full
+    recipe: recipes/pretrain_160m_a100_full.yaml
+    enabled: true
+    eval_command: python3 scripts/eval_stage.py --stage pretrain --model_dir ./out/pretrain_160m_full --data_path ./dataset/pretrain_t2t.jsonl --max_val_samples 256
+
+  - name: sft_160m_full
+    recipe: recipes/sft_160m_a100_full.yaml
+    enabled: true
+    eval_command: python3 scripts/eval_stage.py --stage sft --model_dir ./out/sft_160m_full --data_path ./dataset/sft_t2t_mini.jsonl --max_val_samples 256
+
+  - name: dpo_160m_full
+    recipe: recipes/dpo_160m_a100_full.yaml
+    enabled: true
+    eval_command: python3 scripts/eval_stage.py --stage dpo --model_dir ./out/dpo_160m_full --ref_dir ./out/sft_160m_full --data_path ./dataset/dpo.jsonl --max_val_samples 200
+
+  - name: grpo_160m_full
+    recipe: recipes/grpo_160m_a100_full.yaml
+    enabled: true
+    eval_command: python3 scripts/eval_stage.py --stage grpo --model_dir ./out/grpo_160m_full --data_path ./dataset/rlaif.jsonl --max_val_samples 16
+
+  - name: vl_align_160m_full
+    recipe: recipes/vl_align_160m_a100_full.yaml
+    enabled: true
+
+  - name: vl_sft_160m_full
+    recipe: recipes/vl_sft_160m_a100_full.yaml
+    enabled: true
+    eval_command: bash -c '[ -d ./eval_images/dataset/eval_images ] || (git clone --depth 1 --filter=blob:none --sparse https://github.com/jingyaogong/minimind-v.git ./eval_images && cd ./eval_images && git sparse-checkout set dataset/eval_images); python3 scripts/eval_stage.py --stage vl --model_dir ./out/vl_160m_full_sft --image_dir ./eval_images/dataset/eval_images'

@@ -1,0 +1,48 @@
+stage: sft
+
+model:
+  config_path: configs/mini_qwen4_moe_160m.json
+  tokenizer_dir: tokenizer
+  from_pretrained: out/pretrain_160m_full
+  gradient_checkpointing: false
+
+data:
+  data_path: dataset/sft_t2t_mini.jsonl
+  max_samples: 0
+  max_seq_len: 768
+  dynamic_pad: true
+  val_split_samples: 512
+
+optim:
+  learning_rate: 2.0e-5
+  warmup_ratio: 0.02
+  weight_decay: 0.01
+  grad_clip: 1.0
+  fused_adamw: true
+
+dist:
+  strategy: auto
+  dtype: auto
+  use_compile: false
+
+train:
+  epochs: 2
+  batch_size: 16
+  accumulation_steps: 2
+  log_interval: 100
+  eval_interval: 2000
+  seed: 42
+
+checkpoint:
+  save_dir: out/sft_160m_full
+  resume_path: checkpoints/sft_160m_full_resume.pth
+  from_resume: true
+  save_interval: 2000
+  keep_last_k: 2
+  mirror_dir: ""
+  async_mirror: true
+  save_on_preempt: true
+
+tracking:
+  use_swanlab: true
+  swanlab_project: Mini-Qwen4-160M-A100-SFT
