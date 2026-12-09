@@ -7,22 +7,22 @@ stages:
   - name: pretrain_160m_full
     recipe: recipes/pretrain_160m_a100_full.yaml
     enabled: true
-    eval_command: python3 scripts/eval_stage.py --stage pretrain --model_dir ./out/pretrain_160m_full --data_path ./dataset/pretrain_t2t.jsonl --max_val_samples 256
+    eval_command: python3 scripts/eval_stage.py --stage pretrain --model_dir ./out/pretrain_160m_full --data_path ./dataset/pretrain_t2t.jsonl --num_eval_samples 128
 
   - name: sft_160m_full
     recipe: recipes/sft_160m_a100_full.yaml
     enabled: true
-    eval_command: python3 scripts/eval_stage.py --stage sft --model_dir ./out/sft_160m_full --data_path ./dataset/sft_t2t.jsonl --max_val_samples 256
+    eval_command: python3 scripts/eval_stage.py --stage sft --model_dir ./out/sft_160m_full --data_path ./dataset/sft_t2t.jsonl --num_eval_samples 128
 
   - name: dpo_160m_full
     recipe: recipes/dpo_160m_a100_full.yaml
     enabled: true
-    eval_command: python3 scripts/eval_stage.py --stage dpo --model_dir ./out/dpo_160m_full --ref_dir ./out/sft_160m_full --data_path ./dataset/dpo.jsonl --max_val_samples 200
+    eval_command: python3 scripts/eval_stage.py --stage dpo --model_dir ./out/dpo_160m_full --ref_dir ./out/sft_160m_full --data_path ./dataset/dpo.jsonl --num_eval_samples 128
 
   - name: grpo_160m_full
     recipe: recipes/grpo_160m_a100_full.yaml
     enabled: true
-    eval_command: python3 scripts/eval_stage.py --stage grpo --model_dir ./out/grpo_160m_full --data_path ./dataset/rlaif.jsonl --max_val_samples 16
+    eval_command: python3 scripts/eval_stage.py --stage grpo --model_dir ./out/grpo_160m_full --data_path ./dataset/rlaif.jsonl --num_eval_samples 16
 
   - name: vl_align_160m_full
     recipe: recipes/vl_align_160m_a100_full.yaml
