@@ -1,0 +1,62 @@
+stage: grpo
+
+model:
+  config_path: configs/mini_qwen4_moe_160m.json
+  tokenizer_dir: tokenizer
+  from_pretrained: out/dpo_160m
+  gradient_checkpointing: true
+
+data:
+  data_path: dataset/rlaif.jsonl
+  max_samples: 320
+  open_thinking: false
+
+optim:
+  learning_rate: 5.0e-7
+  warmup_ratio: 0.05
+  weight_decay: 0.01
+  grad_clip: 1.0
+
+dist:
+  strategy: auto
+  dtype: auto
+
+train:
+  epochs: 1
+  batch_size: 2
+  accumulation_steps: 1
+  log_interval: 10
+  seed: 42
+
+rl:
+  loss_type: cispo
+  beta: 0.05
+  epsilon: 0.2
+  num_generations: 4
+  ppo_epochs: 1
+  max_prompt_len: 160
+  max_gen_len: 96
+  temperature: 0.9
+  top_p: 0.95
+  offload_ref_to_cpu: false
+  rewards:
+    - {name: length_integrity, weight: 1.0}
+    - {name: eos_completion, weight: 1.0}
+    - {name: anti_repetition, weight: 1.0}
+    - {name: clean_unicode, weight: 1.0}
+    - {name: topic_relevance, weight: 1.0}
+    - {name: punctuation, weight: 1.0}
+
+checkpoint:
+  save_dir: out/grpo_160m
+  resume_path: checkpoints/grpo_160m_resume.pth
+  from_resume: false
+  save_interval: 40
+  keep_last_k: 2
+  mirror_dir: ""
+  async_mirror: true
+  save_on_preempt: true
+
+tracking:
+  use_swanlab: true
+  swanlab_project: Mini-Qwen4-160M-GRPO

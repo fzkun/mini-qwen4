@@ -1,0 +1,31 @@
+name: mini-qwen4-160m-colab-full-vl
+mirror_dir: /content/drive/MyDrive/mini_qwen4_160m_vl_backup
+state_file: checkpoints/pipeline_state.json
+auto_resume: true
+
+stages:
+  - name: pretrain_160m
+    recipe: recipes/pretrain_160m_l4.yaml
+    enabled: true
+
+  - name: sft_160m
+    recipe: recipes/sft_160m_l4.yaml
+    enabled: true
+    eval_command: python3 scripts/eval_chat.py --model_dir ./out/sft_160m --max_new_tokens 160
+
+  - name: dpo_160m
+    recipe: recipes/dpo_160m_l4.yaml
+    enabled: false  # Set true (and point vl_align.from_llm to out/grpo_160m) to include RL stages
+
+  - name: grpo_160m
+    recipe: recipes/grpo_160m_l4.yaml
+    enabled: false
+
+  - name: vl_align_160m
+    recipe: recipes/vl_align_160m_l4.yaml
+    enabled: true
+
+  - name: vl_sft_160m
+    recipe: recipes/vl_sft_160m_l4.yaml
+    enabled: true
+    eval_command: bash -c '[ -d ./eval_images/dataset/eval_images ] || (git clone --depth 1 --filter=blob:none --sparse https://github.com/jingyaogong/minimind-v.git ./eval_images && cd ./eval_images && git sparse-checkout set dataset/eval_images); python3 scripts/eval_vl.py --model_dir ./out/vl_160m_sft --max_new_tokens 128'

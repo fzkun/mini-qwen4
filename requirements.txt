@@ -6,6 +6,7 @@ accelerate>=1.0.0
 safetensors>=0.4.5
 einops>=0.8.1
 tqdm>=4.66.0
+pyyaml>=6.0
 # Optional GPU fused kernels (significantly faster on L4/A100/H100):
 # causal-conv1d
 # flash-linear-attention

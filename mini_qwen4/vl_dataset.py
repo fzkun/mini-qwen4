@@ -67,6 +67,7 @@ class StreamingMiniMindVLDataset(IterableDataset):
         text_sft_path: Optional[str] = None,
         text_mix_ratio: float = 0.0,
         seed: int = 42,
+        skip_samples: int = 0,
     ):
         super().__init__()
         self.parquet_file = parquet_file
@@ -77,6 +78,7 @@ class StreamingMiniMindVLDataset(IterableDataset):
         self.max_samples = max_samples
         self.text_mix_ratio = text_mix_ratio
         self.seed = seed
+        self.skip_samples = max(0, int(skip_samples))
 
         self.bos_id = tokenizer(f"{tokenizer.bos_token}assistant\n", add_special_tokens=False).input_ids
         self.eos_id = tokenizer(f"{tokenizer.eos_token}\n", add_special_tokens=False).input_ids
@@ -111,21 +113,30 @@ class StreamingMiniMindVLDataset(IterableDataset):
             streaming=True,
         )
         dummy_pv = torch.zeros((3, 224, 224), dtype=torch.float32)
+        seen = 0
         yielded = 0
 
         for row in stream:
-            if yielded >= self.max_samples:
+            if seen >= self.max_samples:
                 break
 
             # 按比例穿插纯文本 SFT 样本，保护原有中文对话能力
             if self.text_samples and rng.random() < self.text_mix_ratio:
                 t_convs = rng.choice(self.text_samples)
+                if seen < self.skip_samples:
+                    seen += 1
+                    continue
                 toks, labs = self._encode_chat(t_convs)
                 if any(l != -100 for l in labs):
                     yield toks, labs, dummy_pv, False
+                    seen += 1
                     yielded += 1
-                    if yielded >= self.max_samples:
+                    if seen >= self.max_samples:
                         break
+
+            if seen < self.skip_samples:
+                seen += 1
+                continue
 
             try:
                 raw_convs = row["conversations"]
@@ -137,6 +148,7 @@ class StreamingMiniMindVLDataset(IterableDataset):
                 if not any(l != -100 for l in labs):
                     continue
                 yield toks, labs, pv, True
+                seen += 1
                 yielded += 1
             except Exception:
                 continue

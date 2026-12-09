@@ -42,17 +42,27 @@ mini-qwen4/
 ├── configs/
 │   ├── mini_qwen4_moe_80m.json     # 80M-A36M（推荐单卡 T4 / L4）
 │   └── mini_qwen4_moe_160m.json    # 160M-A72M（推荐 L4 / A100 / H100）
+├── recipes/                        # 工业级 YAML 训练配方（单阶段 + 端到端可断点续跑 DAG 流水线）
+│   ├── pretrain_80m_t4.yaml / pretrain_160m_l4.yaml
+│   ├── sft_160m_l4.yaml / dpo_160m_l4.yaml / grpo_160m_l4.yaml
+│   ├── vl_align_160m_l4.yaml / vl_sft_160m_l4.yaml
+│   └── pipeline_colab_160m_full_vl.yaml
+├── train.py                        # 统一工业级 CLI 入口（doctor / validate / run / pipeline）
 ├── tokenizer/                      # MiniMind 6,400 词表（原生支持多轮对话 / <think> / <tool_call>）
 ├── mini_qwen4/
+│   ├── config/schema.py            # 类型化配置 Schema + YAML 继承 + 点路径 CLI 覆盖
+│   ├── engine/                     # 硬件自适应 Runtime(Single/DDP/FSDP) + 原子 Checkpoint/Drive 异步镜像 + Tracking + DAG Pipeline
+│   ├── rl/rewards.py               # verl 风格可插拔 RewardRegistry 与组合打分管道
+│   ├── trainers/                   # 统一 BaseTrainer + Pretrain / SFT / DPO / GRPO / VL Trainer（全阶段可断点续训）
 │   ├── modeling.py                 # Qwen4MoeForCausalLM 构建与参数统计（Total / Active / MoE / PLE）
-│   ├── dataset.py                  # 兼容 MiniMind pretrain_t2t(_mini) 与 sft_t2t(_mini)
-│   └── trainer_utils.py            # Cosine LR、自动混合精度 (BF16/安全FP16)、断点续训、DDP
-├── trainer/
-│   ├── train_pretrain.py           # 阶段一：预训练脚本（原生 SwanLab + 断点续训 + HF 导出）
-│   └── train_sft.py                # 阶段二：全量指令微调脚本
+│   ├── modeling_vl.py              # SigLIP + 2×2 PixelShuffle + Mini-Qwen4-MoE（PLE 隔离）
+│   ├── dataset.py / vl_dataset.py  # 统一 MiniMind 纯文本 / RL / 流式可续跑多模态数据集
+│   └── trainer_utils.py            # 向后兼容工具
+├── trainer/                        # 保留原有单脚本入口（100% 向后兼容）
+├── tests/                          # 自动化单元测试（不变量、断点镜像恢复、Reward、DAG 状态机）
 ├── scripts/
 │   ├── download_dataset.py         # 从 Hugging Face 下载 MiniMind 官方数据集
-│   └── eval_chat.py                # 模型推理与对话评测脚本
+│   └── eval_chat.py / eval_vl.py   # 纯文本对话与多模态 8 图识图评测脚本
 └── notebooks/
     └── mini_qwen4_colab.ipynb      # Colab 一键训练与评测 Notebook
 ```
@@ -83,6 +93,26 @@ python scripts/download_dataset.py --output_dir ./dataset
 
 ```bash
 swanlab login
+```
+
+### 3.5 工业级统一入口（推荐：YAML 配方 + 自动 Drive 镜像 + 抢占保护 + 多卡无缝扩展）
+
+```bash
+# 1. 环境与硬件档位自检（自动识别 T4/L4/A100/H100、sm>=80 算子开关、SwanLab 与 Drive 挂载）
+python train.py doctor
+
+# 2. 单阶段训练（Colab 单卡自动按硬件选 BF16/安全 FP16，支持任意点路径覆盖参数）
+python train.py run --recipe recipes/pretrain_160m_l4.yaml \
+  -o checkpoint.mirror_dir=/content/drive/MyDrive/mini_qwen4_160m_vl_backup \
+  -o checkpoint.from_resume=true
+
+# 3. 同一份配方直接平滑扩展到企业多卡（DDP / FSDP），无需改一行代码
+torchrun --nproc_per_node=4 train.py run --recipe recipes/pretrain_160m_l4.yaml \
+  -o dist.strategy=fsdp
+
+# 4. 端到端可恢复 DAG 流水线（Pretrain -> SFT -> [DPO/GRPO] -> VL Align -> VL SFT + 自动评测）
+#    Colab 断连重开后重跑同一条命令，自动跳过已完成阶段并从 Drive 断点续跑中断阶段！
+python train.py pipeline --recipe recipes/pipeline_colab_160m_full_vl.yaml
 ```
 
 ### 4. 阶段一：预训练（Pretrain）

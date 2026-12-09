@@ -1,0 +1,46 @@
+stage: pretrain
+
+model:
+  config_path: configs/mini_qwen4_moe_80m.json
+  tokenizer_dir: tokenizer
+  gradient_checkpointing: false
+
+data:
+  data_path: dataset/pretrain_t2t_mini.jsonl
+  max_samples: 250000
+  max_seq_len: 256
+  pack: true
+  val_split_samples: 256
+
+optim:
+  learning_rate: 8.0e-4
+  warmup_ratio: 0.03
+  weight_decay: 0.01
+  grad_clip: 1.0
+
+dist:
+  strategy: auto
+  dtype: auto  # Auto-selects safe FP16 (init_scale=1024) on T4, BF16 on L4/A100/H100
+  use_compile: false
+
+train:
+  epochs: 1
+  batch_size: 24
+  accumulation_steps: 4
+  log_interval: 100
+  eval_interval: 1000
+  seed: 42
+
+checkpoint:
+  save_dir: out/pretrain_80m
+  resume_path: checkpoints/pretrain_80m_resume.pth
+  from_resume: false
+  save_interval: 1000
+  keep_last_k: 2
+  mirror_dir: ""
+  async_mirror: true
+  save_on_preempt: true
+
+tracking:
+  use_swanlab: true
+  swanlab_project: Mini-Qwen4-80M-Pretrain
