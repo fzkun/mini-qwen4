@@ -15,15 +15,18 @@ stages:
 
   - name: dpo_160m
     recipe: recipes/dpo_160m_l4.yaml
-    enabled: false  # Set true (and point vl_align.from_llm to out/grpo_160m) to include RL stages
+    enabled: true
 
   - name: grpo_160m
     recipe: recipes/grpo_160m_l4.yaml
-    enabled: false
+    enabled: true
+    eval_command: python3 scripts/eval_chat.py --model_dir ./out/grpo_160m --max_new_tokens 160 --temperature 0.7 --top_p 0.9 --repetition_penalty 1.15
 
   - name: vl_align_160m
     recipe: recipes/vl_align_160m_l4.yaml
     enabled: true
+    overrides:
+      - vl.from_llm=out/grpo_160m
 
   - name: vl_sft_160m
     recipe: recipes/vl_sft_160m_l4.yaml
