@@ -6,7 +6,7 @@ model:
   gradient_checkpointing: false
 
 data:
-  max_samples: 300000
+  max_samples: 120000
   max_seq_len: 384
 
 optim:

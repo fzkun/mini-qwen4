@@ -5,7 +5,7 @@ model:
   tokenizer_dir: tokenizer
 
 data:
-  max_samples: 595000
+  max_samples: 200000
   max_seq_len: 256
 
 optim:

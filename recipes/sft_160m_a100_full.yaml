@@ -8,7 +8,7 @@ model:
 
 data:
   data_path: dataset/sft_t2t.jsonl
-  max_samples: 0
+  max_samples: 600000
   max_seq_len: 768
   dynamic_pad: true
   val_split_samples: 512

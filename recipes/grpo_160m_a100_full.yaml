@@ -8,7 +8,7 @@ model:
 
 data:
   data_path: dataset/rlaif.jsonl
-  max_samples: 1600
+  max_samples: 800
   open_thinking: false
 
 optim:
