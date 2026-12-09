@@ -53,7 +53,9 @@ def build_mini_qwen4_model(
         )
     else:
         with open(config_path, "r", encoding="utf-8") as f:
-            cfg_dict = json.load(f)
+            raw_cfg = json.load(f)
+        # Strip inline documentation keys (prefixed with "_") so exported HF config.json stays clean
+        cfg_dict = {k: v for k, v in raw_cfg.items() if not k.startswith("_")}
         cfg_dict["vocab_size"] = len(tokenizer)
         cfg_dict["bos_token_id"] = tokenizer.bos_token_id
         cfg_dict["eos_token_id"] = tokenizer.eos_token_id

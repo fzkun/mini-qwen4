@@ -32,6 +32,20 @@ from mini_qwen4.trainers.base import cosine_lr_with_warmup
 
 class TestIndustrialFramework(unittest.TestCase):
     def test_all_recipes_load_and_validate(self):
+        from mini_qwen4.modeling import build_mini_qwen4_model
+
+        # Verify model configs with inline `_comment_*` keys load cleanly and strip `_` keys
+        for cfg_name in ("mini_qwen4_moe_80m.json", "mini_qwen4_moe_160m.json"):
+            m, _ = build_mini_qwen4_model(
+                config_path=os.path.join(ROOT_DIR, "configs", cfg_name),
+                tokenizer_dir=os.path.join(ROOT_DIR, "tokenizer"),
+                device="cpu",
+                use_kernels=False,
+            )
+            exported_keys = [k for k in m.config.to_dict().keys() if k.startswith("_comment")]
+            self.assertEqual(exported_keys, [], f"{cfg_name} leaked comment keys: {exported_keys}")
+            del m
+
         recipes_dir = os.path.join(ROOT_DIR, "recipes")
         for fname in sorted(os.listdir(recipes_dir)):
             if not fname.endswith(".yaml"):
