@@ -1,6 +1,6 @@
 # Mini-Qwen4-MoE 模型配置文件字段说明与调参影响手册
 
-> **说明**：标准 JSON 不支持 `//` 注释，因此在 `mini_qwen4_moe_80m.json` 和 `mini_qwen4_moe_160m.json` 中使用 `_comment_*` 作为分组内联备注；[modeling.py](../mini_qwen4/modeling.py) 在构建 `Qwen4MoeTextConfig` 时会自动剥离所有 `_` 开头的键，**不会污染导出的 Hugging Face `config.json`**。
+> **说明**：`mini_qwen4_moe_80m.json` 和 `mini_qwen4_moe_160m.json` 保持纯标准 JSON（不含注释键，与 Hugging Face 原生 `config.json` 格式完全一致），所有字段含义与修改影响统一维护在本文档中。
 
 ---
 

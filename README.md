@@ -41,7 +41,8 @@
 mini-qwen4/
 ├── configs/
 │   ├── mini_qwen4_moe_80m.json     # 80M-A36M（推荐单卡 T4 / L4）
-│   └── mini_qwen4_moe_160m.json    # 160M-A72M（推荐 L4 / A100 / H100）
+│   ├── mini_qwen4_moe_160m.json    # 160M-A72M（推荐 L4 / A100 / H100）
+│   └── README.md                   # 模型配置逐字段含义与改参影响说明手册
 ├── recipes/                        # 工业级 YAML 训练配方（单阶段 + 端到端可断点续跑 DAG 流水线）
 │   ├── pretrain_80m_t4.yaml / pretrain_160m_l4.yaml
 │   ├── sft_160m_l4.yaml / dpo_160m_l4.yaml / grpo_160m_l4.yaml
