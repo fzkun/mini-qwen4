@@ -1,0 +1,58 @@
+stage: native_vl
+
+model:
+  config_path: configs/mini_qwen4_omni_350m.json
+  tokenizer_dir: tokenizer
+  from_pretrained: out/omni_350m_v3_merger_align
+  gradient_checkpointing: false
+
+data:
+  max_samples: 240000
+  max_seq_len: 640
+
+vl:
+  vl_stage: unified_sft
+  parquet_file: dataset_v2/vl_parquet/sft_i2t.parquet
+  text_sft_path: dataset_v2/sft_clean.jsonl
+  text_mix_ratio: 0.40       # 60% visual QA & detailed descriptions + 40% clean Chinese chat & Tool-Use
+  vision_lr: 1.0e-4          # Merger adapts gently; ViT encoder stays 100% FROZEN (zero collapse!)
+  llm_lr: 2.0e-5
+  min_pixels: 65536          # 256x256
+  max_pixels: 147456         # 384x384
+  freeze_vision: false
+  freeze_vision_encoder: true
+  image_mean: [0.5, 0.5, 0.5]
+  image_std: [0.5, 0.5, 0.5]
+
+optim:
+  learning_rate: 1.0e-4
+  min_lr_ratio: 0.1
+  warmup_ratio: 0.05
+  weight_decay: 0.01
+  grad_clip: 1.0
+  fused_adamw: true
+
+dist:
+  strategy: auto
+  dtype: bfloat16
+  allow_tf32: true
+
+train:
+  epochs: 1
+  batch_size: 24
+  accumulation_steps: 2
+  log_interval: 100
+  seed: 302
+
+checkpoint:
+  save_dir: out/omni_350m_v3_unified_sft
+  resume_path: checkpoints/omni_350m_v3_unified_sft_resume.pth
+  from_resume: true
+  save_interval: 2500
+  keep_last_k: 2
+  save_on_preempt: true
+
+tracking:
+  use_swanlab: true
+  swanlab_project: Mini-Qwen4-280M-Omni-H100
+  experiment_name: v3-stage2-qwen35-unified-sft-240k

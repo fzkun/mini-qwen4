@@ -1,0 +1,57 @@
+stage: native_vl
+
+model:
+  config_path: configs/mini_qwen4_omni_350m.json
+  tokenizer_dir: tokenizer
+  from_pretrained: out/omni_350m_v3_init
+  gradient_checkpointing: false
+
+data:
+  max_samples: 250000
+  max_seq_len: 384
+
+vl:
+  vl_stage: merger_align   # 100% frozen Qwen3.5 ViT encoder + 100% frozen LLM; ONLY visual.merger (11.8M) trains!
+  parquet_file: dataset_v2/vl_parquet/pretrain_i2t.parquet
+  text_mix_ratio: 0.0
+  vision_lr: 5.0e-4
+  llm_lr: 0.0
+  min_pixels: 65536        # 256x256 (64 visual tokens)
+  max_pixels: 147456       # 384x384 (144 visual tokens)
+  freeze_vision: false
+  freeze_vision_encoder: true
+  image_mean: [0.5, 0.5, 0.5]
+  image_std: [0.5, 0.5, 0.5]
+
+optim:
+  learning_rate: 5.0e-4
+  min_lr_ratio: 0.05
+  warmup_ratio: 0.05
+  weight_decay: 0.01
+  grad_clip: 1.0
+  fused_adamw: true
+
+dist:
+  strategy: auto
+  dtype: bfloat16
+  allow_tf32: true
+
+train:
+  epochs: 1
+  batch_size: 32
+  accumulation_steps: 2
+  log_interval: 100
+  seed: 301
+
+checkpoint:
+  save_dir: out/omni_350m_v3_merger_align
+  resume_path: checkpoints/omni_350m_v3_merger_align_resume.pth
+  from_resume: true
+  save_interval: 2000
+  keep_last_k: 2
+  save_on_preempt: true
+
+tracking:
+  use_swanlab: true
+  swanlab_project: Mini-Qwen4-280M-Omni-H100
+  experiment_name: v3-stage1-qwen35-merger-align-250k

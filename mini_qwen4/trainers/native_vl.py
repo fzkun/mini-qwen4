@@ -223,8 +223,20 @@ class NativeVLTrainer(BaseTrainer):
         groups: List[Dict[str, Any]] = []
         base_lrs: List[float] = []
 
+        if mode == "merger_align":
+            # Industrial LLaVA / Qwen-VL Stage-1 protocol:
+            # 100% freeze LLM + 100% freeze pretrained ViT encoder; ONLY train `visual.merger`!
+            for p in model.parameters():
+                p.requires_grad = False
+            merger_params = [p for n, p in model.model.visual.named_parameters() if "merger" in n]
+            for p in merger_params:
+                p.requires_grad = True
+            groups.append({"params": merger_params, "lr": cfg.vl.vision_lr})
+            base_lrs.append(cfg.vl.vision_lr)
+            return groups, base_lrs
+
         if mode == "vision_align":
-            # Freeze LLM 100% and aggressively align native Vision Tower + Merger into LLM space!
+            # Freeze LLM 100% and align native Vision Tower + Merger into LLM space
             for p in llm_params:
                 p.requires_grad = False
             merger_params = [p for n, p in model.model.visual.named_parameters() if "merger" in n]
@@ -244,6 +256,15 @@ class NativeVLTrainer(BaseTrainer):
         if cfg.vl.freeze_vision:
             for p in vis_params:
                 p.requires_grad = False
+        elif cfg.vl.freeze_vision_encoder:
+            # Keep pretrained ViT encoder 100% frozen (zero representation collapse!), train merger + LLM
+            merger_params = [p for n, p in model.model.visual.named_parameters() if "merger" in n]
+            merger_ids = {id(p) for p in merger_params}
+            for p in vis_params:
+                p.requires_grad = id(p) in merger_ids
+            if merger_params:
+                groups.append({"params": merger_params, "lr": cfg.vl.vision_lr})
+                base_lrs.append(cfg.vl.vision_lr)
         else:
             for p in vis_params:
                 p.requires_grad = True
@@ -277,7 +298,10 @@ class NativeVLTrainer(BaseTrainer):
         self.maybe_enable_gradient_checkpointing(model)
 
         image_processor = build_qwen4_image_processor(
-            min_pixels=cfg.vl.min_pixels, max_pixels=cfg.vl.max_pixels
+            min_pixels=cfg.vl.min_pixels,
+            max_pixels=cfg.vl.max_pixels,
+            image_mean=cfg.vl.image_mean,
+            image_std=cfg.vl.image_std,
         )
 
         param_groups, base_lrs = self._configure_joint_params(model, mode)
@@ -300,7 +324,7 @@ class NativeVLTrainer(BaseTrainer):
             self.runtime.log(f"↩️ Resumed Native Omni [{mode}] from step={start_step} (skip_samples={skip_samples})")
 
         text_path = cfg.vl.text_pretrain_path if mode == "midtrain" else (cfg.vl.text_sft_path if mode == "unified_sft" else None)
-        ds_mode = "midtrain" if mode == "vision_align" else mode
+        ds_mode = "midtrain" if mode in {"vision_align", "merger_align"} else mode
         image_token_id = int(model.config.image_token_id)
 
         ds = UnifiedMultimodalDataset(
@@ -312,7 +336,7 @@ class NativeVLTrainer(BaseTrainer):
             max_length=cfg.data.max_seq_len,
             max_samples=cfg.data.max_samples,
             text_path=text_path,
-            text_mix_ratio=0.0 if mode == "vision_align" else cfg.vl.text_mix_ratio,
+            text_mix_ratio=0.0 if mode in {"vision_align", "merger_align"} else cfg.vl.text_mix_ratio,
             seed=cfg.train.seed,
             skip_samples=skip_samples,
         )
@@ -331,11 +355,21 @@ class NativeVLTrainer(BaseTrainer):
         aux_coef = getattr(tcfg, "router_aux_loss_coef", 0.001) or 0.0
         trainable_params = [p for p in model.parameters() if p.requires_grad]
 
-        model.train()
-        if mode == "vision_align":
-            raw_model.model.language_model.eval()
-        elif cfg.vl.freeze_vision:
-            raw_model.model.visual.eval()
+        def _apply_eval_modes():
+            model.train()
+            if mode == "merger_align":
+                raw_model.model.language_model.eval()
+                raw_model.model.visual.eval()
+                raw_model.model.visual.merger.train()
+            elif mode == "vision_align":
+                raw_model.model.language_model.eval()
+            elif cfg.vl.freeze_vision:
+                raw_model.model.visual.eval()
+            elif cfg.vl.freeze_vision_encoder:
+                raw_model.model.visual.eval()
+                raw_model.model.visual.merger.train()
+
+        _apply_eval_modes()
 
         t0 = time.time()
         step = start_step
@@ -426,11 +460,7 @@ class NativeVLTrainer(BaseTrainer):
                 )
                 self.ckpt.mirror_now([tracker.metrics_path])
                 self.runtime.log(f"💾 Saved Native Omni [{mode}] checkpoint (step={step}) -> {cfg.checkpoint.save_dir}")
-                model.train()
-                if mode == "vision_align":
-                    raw_model.model.language_model.eval()
-                elif cfg.vl.freeze_vision:
-                    raw_model.model.visual.eval()
+                _apply_eval_modes()
 
             if is_last:
                 break

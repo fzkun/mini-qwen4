@@ -1,0 +1,12 @@
+name: mini-qwen4-omni-350m-v3-qwen35-vision
+state_file: checkpoints/pipeline_omni_350m_v3_state.json
+auto_resume: true
+
+stages:
+  - name: v3_stage1_merger_align
+    recipe: recipes/omni_350m_v3_stage1_merger_align.yaml
+    enabled: true
+
+  - name: v3_stage2_unified_sft
+    recipe: recipes/omni_350m_v3_stage2_unified_sft.yaml
+    enabled: true

@@ -30,14 +30,21 @@ def build_qwen4_image_processor(
     patch_size: int = 16,
     temporal_patch_size: int = 2,
     merge_size: int = 2,
+    image_mean=None,
+    image_std=None,
 ) -> Qwen2VLImageProcessor:
-    return Qwen2VLImageProcessor(
+    kwargs = dict(
         patch_size=patch_size,
         temporal_patch_size=temporal_patch_size,
         merge_size=merge_size,
         min_pixels=min_pixels,
         max_pixels=max_pixels,
     )
+    if image_mean is not None:
+        kwargs["image_mean"] = list(image_mean)
+    if image_std is not None:
+        kwargs["image_std"] = list(image_std)
+    return Qwen2VLImageProcessor(**kwargs)
 
 
 def is_unified_multimodal_model(model: torch.nn.Module) -> bool:

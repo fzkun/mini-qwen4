@@ -129,7 +129,10 @@ class VLConfig:
     min_pixels: int = 128 * 128
     max_pixels: int = 256 * 256
     freeze_vision: bool = True
+    freeze_vision_encoder: bool = False  # Freeze ViT blocks/patch/pos while keeping visual.merger trainable
     unfreeze_vision_last_n: int = 0  # Optional partial ViT unfreezing in Stage 2
+    image_mean: Optional[List[float]] = None  # Optional override (e.g. [0.5, 0.5, 0.5] for Qwen3.5 ViT)
+    image_std: Optional[List[float]] = None
 
 
 @dataclass
@@ -162,7 +165,13 @@ class ExperimentConfig:
             raise ValueError(f"Unsupported dist.dtype '{self.dist.dtype}'")
         if self.stage == "vl" and self.vl.vl_stage not in {"align", "sft"}:
             raise ValueError(f"Unsupported vl.vl_stage '{self.vl.vl_stage}'")
-        if self.stage == "native_vl" and self.vl.vl_stage not in {"vision_distill", "vision_align", "midtrain", "unified_sft"}:
+        if self.stage == "native_vl" and self.vl.vl_stage not in {
+            "vision_distill",
+            "vision_align",
+            "merger_align",
+            "midtrain",
+            "unified_sft",
+        }:
             raise ValueError(f"Unsupported native_vl vl.vl_stage '{self.vl.vl_stage}'")
         if self.stage in {"grpo", "agentic_rl"} and self.rl.loss_type not in {"grpo", "cispo"}:
             raise ValueError(f"Unsupported rl.loss_type '{self.rl.loss_type}'")
