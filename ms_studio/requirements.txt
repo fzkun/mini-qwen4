@@ -1,0 +1,6 @@
+transformers>=5.27.0
+gradio>=5.20.0
+accelerate>=0.34.0
+safetensors>=0.4.5
+pillow>=10.0.0
+einops>=0.8.0
