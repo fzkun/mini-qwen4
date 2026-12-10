@@ -2,7 +2,10 @@
 
 基于 **Qwen/Qwen4-35B-A3B** 原生架构（`transformers >= 5.27.0` `Qwen4MoeForCausalLM`）等比例缩放的轻量级混合架构 MoE 语言与多模态模型，采用 **「1:1 缩小前沿模型架构 + 统一 MiniMind-3 全量数据集 + 工业级配置驱动引擎」**，支持 Colab 单卡（T4 / L4 / A100 / H100）与企业多卡（`torchrun` DDP / FSDP）无改动切换，原生集成 [SwanLab](https://swanlab.cn/) 实时可视化、原子断点续训与 6 阶段自动化评测。
 
-> 📚 **核心文档与工具**：
+> 📚 **在线模型权重、核心文档与工具**：
+> - 🤗 **Hugging Face 纯文本权重（`pretrain` / `sft` / `dpo` / `main`=GRPO）**：[`fzkun/mini-qwen4-moe-160m`](https://huggingface.co/fzkun/mini-qwen4-moe-160m)
+> - 🖼️ **Hugging Face 多模态识图权重（SigLIP + Mini-Qwen4-MoE-160M）**：[`fzkun/mini-qwen4-vl-moe-160m`](https://huggingface.co/fzkun/mini-qwen4-vl-moe-160m)
+> - 🦙 **GGUF / Ollama 一键运行（`Q8_0` 221 MB / `BF16` 369 MB）**：[`fzkun/mini-qwen4-moe-160m-GGUF`](https://huggingface.co/fzkun/mini-qwen4-moe-160m-GGUF)（`ollama run hf.co/fzkun/mini-qwen4-moe-160m-GGUF:Q8_0`）
 > - 📏 **6 阶段标准化评测方法与效果判断指南**：[docs/EVALUATION_GUIDE.md](./docs/EVALUATION_GUIDE.md)（含统一评测脚本 [scripts/eval_stage.py](./scripts/eval_stage.py)）
 > - ⚙️ **模型参数说明与官方 Qwen4-35B-A3B 逐项对照**：[configs/README.md](./configs/README.md)
 > - 📖 **架构深度解析**：[docs/QWEN4_ARCHITECTURE_GUIDE.md](./docs/QWEN4_ARCHITECTURE_GUIDE.md)（逐层拆解 Gated DeltaNet、QSA、GatedResidual 4 流超连接、PLE/Engram 哈希查表与 Sparse+Shared MoE）
@@ -24,10 +27,10 @@
 | :--- | :--- | :--- | :---: | :--- | :--- |
 | **Stage 1: Pretrain** | `pretrain_t2t.jsonl` **500.00M unique tokens**（`976,562` blocks × `512`，12 核并行 4 分钟打包） | `bs=32×4`, `lr=6e-4`, Cosine, 1 ep (`30,502` steps) | **`4h 04m`**<br>`34,166 tok/s` / `35.6 GB` | 分布内 **`val_loss: 1.5627 / ppl: 4.77`**<br>未见尾部 OOD `BPB: 1.523`<br>MoE **`0` 死专家**（`max/mean=1.51`）<br>`Distinct-4: 0.948` / `EOS: 100%` | ✅ **完成**<br>[SwanLab](https://swanlab.cn/@fzkun/Mini-Qwen4-160M-A100-Pretrain/runs/ar0kk4wh) |
 | **Stage 2: Full SFT** | `sft_t2t.jsonl` **600,000 条主线对话**（含 `<think>` + Tool Call） | `seq=768`, `dynamic_pad`, `bs=16×3`, `lr=2e-5`, 1 ep (`37,468` steps) | **`3h 50m`**<br>`20,844 tok/s` / `26.8 GB` | 收官评测 **`val_loss: 1.2146 / ppl: 3.37`**<br>训练期 Val `6.93 → 4.68` 单调下降<br>`Distinct-4: 0.939` | ✅ **完成**<br>[SwanLab](https://swanlab.cn/@fzkun/Mini-Qwen4-160M-A100-SFT/runs/3f24smf0) |
-| **Stage 3: DPO** | `dpo.jsonl` **全量 17,166 偏好对** | `seq=768`, `bs=4×4`, `lr=1e-6`, `beta=0.15`, 1 ep (`4,292` steps) | **`37.5m`**<br>`26.8 GB` | 评测集胜率 **`win_rate: 63.28%`**（训练期峰值 `72.0%`）<br>奖励边际 **`mean_margin: +0.1797`** · **`PASS`** | ✅ **完成** |
-| **Stage 4: GRPO / CISPO** | `rlaif.jsonl` **600 条 × 4 rollout** | `max_gen=128`, CISPO, 6 项可验证奖励管道 (`150` steps) | **`25.5m`**<br>`26.8 GB` | 评测集平均奖励 **`mean_reward: +0.6484`**<br>`kl: 0.0004~0.0008` · `Distinct-4: 0.895` · **`PASS`** | ✅ **完成** |
-| **Stage 5: VL Align** | `pretrain_i2t.parquet` **180,000 图文对** | `SigLIP-Base-224` + `2×2 PixelShuffle`, `bs=32×2`, `lr=8e-4` | **`36.6m`**<br>`82.2 img/s` / `26.8 GB` | 视觉投影器对齐收敛 `last_loss: 2.7226` | ✅ **完成** |
-| **Stage 6: VL SFT** | `sft_i2t.parquet` **120,000 视觉指令** + 20% 文本防遗忘 | `seq=384`, `bs=16×2`, 差分 LR (`8e-5 / 1.5e-5`) | **`46.8m`**<br>`44.3 img/s` / `26.8 GB` | `last_loss: 2.1170` · **`6/6` 官方测试图主体精准命中**<br>识图 `Distinct-4: 0.934` / 文本保留 `Distinct-4: 0.930` | ✅ **完成** |
+| **Stage 3: DPO** | `dpo.jsonl` **全量 17,166 偏好对** | `seq=768`, `bs=4×4`, `lr=1e-6`, `beta=0.15`, 1 ep (`4,292` steps) | **`37.5m`**<br>`26.8 GB` | 评测集胜率 **`win_rate: 63.28%`**（训练期峰值 `72.0%`）<br>奖励边际 **`mean_margin: +0.1797`** · **`PASS`** | ✅ **完成**<br>[SwanLab](https://swanlab.cn/@fzkun/Mini-Qwen4-160M-A100-DPO/runs/ssn7c3zj) |
+| **Stage 4: GRPO / CISPO** | `rlaif.jsonl` **600 条 × 4 rollout** | `max_gen=128`, CISPO, 6 项可验证奖励管道 (`150` steps) | **`25.5m`**<br>`26.8 GB` | 评测集平均奖励 **`mean_reward: +0.6484`**<br>`kl: 0.0004~0.0008` · `Distinct-4: 0.895` · **`PASS`** | ✅ **完成**<br>[SwanLab](https://swanlab.cn/@fzkun/Mini-Qwen4-160M-A100-GRPO/runs/l4y64u2y) |
+| **Stage 5: VL Align** | `pretrain_i2t.parquet` **180,000 图文对** | `SigLIP-Base-224` + `2×2 PixelShuffle`, `bs=32×2`, `lr=8e-4` | **`36.6m`**<br>`82.2 img/s` / `26.8 GB` | 视觉投影器对齐收敛 `last_loss: 2.7226` | ✅ **完成**<br>[SwanLab](https://swanlab.cn/@fzkun/Mini-Qwen4-160M-A100-VL/runs/p4e7m5ol) |
+| **Stage 6: VL SFT** | `sft_i2t.parquet` **120,000 视觉指令** + 20% 文本防遗忘 | `seq=384`, `bs=16×2`, 差分 LR (`8e-5 / 1.5e-5`) | **`46.8m`**<br>`44.3 img/s` / `26.8 GB` | `last_loss: 2.1170` · **`6/6` 官方测试图主体精准命中**<br>识图 `Distinct-4: 0.934` / 文本保留 `Distinct-4: 0.930` | ✅ **完成**<br>[SwanLab](https://swanlab.cn/@fzkun/Mini-Qwen4-160M-A100-VL/runs/xsfjqfpw) |
 
 ### 3. 全链路实测生成样例
 
@@ -173,8 +176,13 @@ python scripts/eval_stage.py --stage dpo      --model_dir ./out/dpo_160m_full   
 python scripts/eval_stage.py --stage grpo     --model_dir ./out/grpo_160m_full     --data_path ./dataset/rlaif.jsonl
 python scripts/eval_stage.py --stage vl       --model_dir ./out/vl_160m_full_sft   --image_dir ./eval_images/dataset/eval_images
 
-# 交互式对话测试
+# 交互式对话测试（Transformers）
 python scripts/eval_chat.py --model_dir ./out/sft_160m_full --interactive
+
+# 零配置一键运行（Ollama / llama.cpp，直接拉取 GGUF）
+ollama run hf.co/fzkun/mini-qwen4-moe-160m-GGUF:Q8_0
+# 或 BF16 无损版：
+ollama run hf.co/fzkun/mini-qwen4-moe-160m-GGUF:BF16
 ```
 
 ---
