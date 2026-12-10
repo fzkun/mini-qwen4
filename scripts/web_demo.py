@@ -43,7 +43,48 @@ from transformers import (
 from mini_qwen4.modeling import build_qwen4_image_processor, is_unified_multimodal_model, summarize_model_params
 from mini_qwen4.modeling_vl import MiniQwen4VLModel
 from mini_qwen4.native_vl_dataset import format_native_vl_conversations
+from mini_qwen4.rl.tools_sandbox import execute_tool_call, parse_tool_calls
 from mini_qwen4.vl_dataset import format_vl_conversations
+
+DEMO_TOOLS = [
+    {
+        "function": {
+            "name": "calculate_math",
+            "description": "计算数学表达式的结果，支持加减乘除、幂运算与括号",
+            "parameters": {
+                "type": "object",
+                "properties": {"expression": {"type": "string", "description": "数学表达式，如 7109*2920"}},
+                "required": ["expression"],
+            },
+        }
+    },
+    {
+        "function": {
+            "name": "get_current_weather",
+            "description": "获取指定城市的当前天气信息",
+            "parameters": {
+                "type": "object",
+                "properties": {"location": {"type": "string", "description": "城市名称，如 北京、杭州"}},
+                "required": ["location"],
+            },
+        }
+    },
+    {
+        "function": {
+            "name": "convert_unit",
+            "description": "进行常见单位换算（温度 C/F、长度 km/m、重量 kg/g/lb）",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "value": {"type": "number"},
+                    "from_unit": {"type": "string"},
+                    "to_unit": {"type": "string"},
+                },
+                "required": ["value", "from_unit", "to_unit"],
+            },
+        }
+    },
+]
 
 
 def resolve_device_and_dtype(device_arg: str) -> Tuple[str, torch.dtype]:
@@ -236,6 +277,64 @@ def build_ui(
         tok_count = len(text_tok.encode(acc, add_special_tokens=False))
         yield new_hist, "", f"✅ 完成 | {tok_count} tokens | 耗时 {dt:.2f}s | {tok_count / dt:.1f} tok/s"
 
+    def tool_agent_run(user_query: str, max_new_tokens: int):
+        q = (user_query or "").strip()
+        if not q:
+            return "请输入需要测试 Function Call 的问题。", ""
+        t0 = time.time()
+        msgs = [{"role": "system", "content": ""}, {"role": "user", "content": q}]
+        p1 = text_tok.apply_chat_template(
+            msgs, tools=DEMO_TOOLS, tokenize=False, add_generation_prompt=True, open_thinking=False
+        )
+        enc1 = text_tok(p1, return_tensors="pt").to(device)
+        with torch.no_grad():
+            o1 = text_model.generate(
+                **enc1,
+                max_new_tokens=int(max_new_tokens),
+                do_sample=False,
+                repetition_penalty=1.05,
+                eos_token_id=eos_ids,
+                pad_token_id=text_tok.pad_token_id or text_tok.eos_token_id,
+            )
+        t1 = text_tok.decode(o1[0][enc1["input_ids"].shape[1] :], skip_special_tokens=True).strip()
+        calls, bad = parse_tool_calls(t1)
+        trace = [f"### 🤖 Turn 1（模型输出）\n```text\n{t1}\n```"]
+        if not calls:
+            dt = time.time() - t0
+            note = "（检测到格式错误）" if bad else "（无需调用外部工具，已直接作答）"
+            trace.append(f"### ✅ 判定 {note}")
+            return "\n\n".join(trace), f"完成 | 耗时 {dt:.2f}s"
+
+        tool_msgs = []
+        exec_lines = []
+        for c in calls[:4]:
+            ok, res = execute_tool_call(c)
+            exec_lines.append(
+                f"- `{c['name']}({json.dumps(c['arguments'], ensure_ascii=False)})` → {'✅' if ok else '❌'} `{res}`"
+            )
+            tool_msgs.append({"role": "tool", "content": res})
+        trace.append("### 🛠️ 沙箱真实执行返回（`<tool_response>`）\n" + "\n".join(exec_lines))
+
+        msgs.append({"role": "assistant", "content": "", "tool_calls": [{"function": c} for c in calls[:4]]})
+        msgs.extend(tool_msgs)
+        p2 = text_tok.apply_chat_template(
+            msgs, tools=DEMO_TOOLS, tokenize=False, add_generation_prompt=True, open_thinking=False
+        )
+        enc2 = text_tok(p2, return_tensors="pt").to(device)
+        with torch.no_grad():
+            o2 = text_model.generate(
+                **enc2,
+                max_new_tokens=int(max_new_tokens),
+                do_sample=False,
+                repetition_penalty=1.08,
+                eos_token_id=eos_ids,
+                pad_token_id=text_tok.pad_token_id or text_tok.eos_token_id,
+            )
+        t2 = text_tok.decode(o2[0][enc2["input_ids"].shape[1] :], skip_special_tokens=True).strip()
+        trace.append(f"### 💬 Turn 2（读取工具结果后的最终答复）\n{t2}")
+        dt = time.time() - t0
+        return "\n\n".join(trace), f"✅ 双轮 Function Call 闭环完成 | 耗时 {dt:.2f}s"
+
     def vl_infer(
         image: Optional[Image.Image],
         prompt_text: str,
@@ -372,6 +471,30 @@ def build_ui(
                 send_btn.click(chat_stream, inputs=inputs_chat, outputs=outputs_chat)
                 msg_box.submit(chat_stream, inputs=inputs_chat, outputs=outputs_chat)
                 clear_btn.click(lambda: ([], "", "已清空对话。"), outputs=outputs_chat)
+
+            with gr.Tab("🛠️ Function Call 工具沙箱"):
+                gr.Markdown(
+                    "内置 3 个严格 Schema 沙箱工具：`calculate_math`、`get_current_weather`、`convert_unit`。"
+                    "实时展示 **Turn 1 `<tool_call>` → 沙箱执行 `<tool_response>` → Turn 2 最终答复** 全闭环。"
+                )
+                with gr.Row():
+                    tool_q = gr.Textbox(label="提问内容", value="算算 7109*2920", scale=4)
+                    tool_max = gr.Slider(48, 256, value=144, step=16, label="max_new_tokens", scale=1)
+                    tool_btn = gr.Button("🚀 运行 Function Call", variant="primary", scale=1)
+                tool_out = gr.Markdown("点击按钮测试 Function Call...")
+                tool_status = gr.Markdown("")
+                gr.Examples(
+                    examples=[
+                        ["算算 7109*2920"],
+                        ["帮我算一下(771-242)+84*27等于多少，另外算一下14**2等于多少"],
+                        ["帮我查一下杭州现在的天气怎么样？"],
+                        ["请把 25 摄氏度换算成华氏度。"],
+                        ["北京是哪个国家的首都？"],
+                    ],
+                    inputs=tool_q,
+                    label="Function Call 测试样例（含单/多工具算术、天气、单位换算与负样本）",
+                )
+                tool_btn.click(tool_agent_run, inputs=[tool_q, tool_max], outputs=[tool_out, tool_status])
 
             with gr.Tab("🖼️ 多模态识图"):
                 with gr.Row():
