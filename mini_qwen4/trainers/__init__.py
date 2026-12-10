@@ -4,6 +4,7 @@ from mini_qwen4.config.schema import ExperimentConfig
 from mini_qwen4.trainers.base import BaseTrainer
 from mini_qwen4.trainers.dpo import DPOTrainer
 from mini_qwen4.trainers.grpo import GRPOTrainer
+from mini_qwen4.trainers.native_vl import NativeVLTrainer
 from mini_qwen4.trainers.pretrain import PretrainTrainer
 from mini_qwen4.trainers.sft import SFTTrainer
 from mini_qwen4.trainers.vl import VLTrainer
@@ -14,6 +15,7 @@ _TRAINERS = {
     "dpo": DPOTrainer,
     "grpo": GRPOTrainer,
     "vl": VLTrainer,
+    "native_vl": NativeVLTrainer,
 }
 
 
@@ -27,6 +29,7 @@ __all__ = [
     "BaseTrainer",
     "DPOTrainer",
     "GRPOTrainer",
+    "NativeVLTrainer",
     "PretrainTrainer",
     "SFTTrainer",
     "VLTrainer",

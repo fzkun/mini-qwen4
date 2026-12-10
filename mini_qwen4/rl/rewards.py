@@ -98,16 +98,26 @@ def reward_format_think_tags(prompt: str, response: str, has_eos: bool, meta: Di
 
 @RewardRegistry.register("exact_math_verifier")
 def reward_exact_math_verifier(prompt: str, response: str, has_eos: bool, meta: Dict[str, Any]) -> float:
-    """Verifiable math answer reward when `meta['ground_truth']` is provided (e.g. \\boxed{...})."""
+    """Verifiable math answer reward when `meta['ground_truth']` is provided (e.g. \\boxed{...} or numeric match)."""
     gt = str(meta.get("ground_truth", "")).strip()
     if not gt:
         return 0.0
     boxed = re.findall(r"\\boxed\{([^}]+)\}", response)
     pred = boxed[-1].strip() if boxed else ""
-    if not pred:
+    if pred == gt:
+        return 1.2
+    # Check exact numeric or substring ground-truth match (handles Chinese factual & simple arithmetic)
+    if re.fullmatch(r"-?\d+(?:\.\d+)?", gt):
         nums = re.findall(r"-?\d+(?:\.\d+)?", response)
-        pred = nums[-1] if nums else ""
-    return 1.0 if pred == gt else -0.2
+        if nums and (nums[-1] == gt or (len(nums) <= 4 and gt in nums)):
+            return 1.0
+        return -0.5
+    # Factual keyword / alias list separated by '|'
+    alts = [a.strip().lower() for a in gt.split("|") if a.strip()]
+    low = response.lower()
+    if any(a in low for a in alts):
+        return 1.0
+    return -0.4
 
 
 @dataclass

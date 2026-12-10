@@ -115,22 +115,26 @@ class RLConfig:
 
 @dataclass
 class VLConfig:
-    vl_stage: str = "align"  # align | sft
+    vl_stage: str = "align"  # legacy: align | sft ; native_vl: vision_distill | midtrain | unified_sft
     vision_model_id: str = "google/siglip-base-patch16-224"
     from_llm: str = "out/sft_160m"
     from_vl: str = "out/vl_160m_align"
     parquet_file: str = "pretrain_i2t.parquet"
     text_sft_path: str = "dataset/sft_t2t_mini.jsonl"
+    text_pretrain_path: str = ""
     text_mix_ratio: float = 0.2
     llm_lr: float = 1.5e-5
+    vision_lr: float = 5e-5
     merge_size: int = 2
+    min_pixels: int = 128 * 128
+    max_pixels: int = 256 * 256
     freeze_vision: bool = True
     unfreeze_vision_last_n: int = 0  # Optional partial ViT unfreezing in Stage 2
 
 
 @dataclass
 class ExperimentConfig:
-    stage: str = "pretrain"  # pretrain | sft | dpo | grpo | vl
+    stage: str = "pretrain"  # pretrain | sft | dpo | grpo | vl | native_vl
     model: ModelConfig = field(default_factory=ModelConfig)
     data: DataConfig = field(default_factory=DataConfig)
     optim: OptimConfig = field(default_factory=OptimConfig)
@@ -145,7 +149,7 @@ class ExperimentConfig:
         return asdict(self)
 
     def validate(self) -> None:
-        valid_stages = {"pretrain", "sft", "dpo", "grpo", "vl"}
+        valid_stages = {"pretrain", "sft", "dpo", "grpo", "vl", "native_vl"}
         if self.stage not in valid_stages:
             raise ValueError(f"Unsupported stage '{self.stage}', expected one of {sorted(valid_stages)}")
         if self.train.batch_size <= 0 or self.train.accumulation_steps <= 0:
@@ -158,6 +162,8 @@ class ExperimentConfig:
             raise ValueError(f"Unsupported dist.dtype '{self.dist.dtype}'")
         if self.stage == "vl" and self.vl.vl_stage not in {"align", "sft"}:
             raise ValueError(f"Unsupported vl.vl_stage '{self.vl.vl_stage}'")
+        if self.stage == "native_vl" and self.vl.vl_stage not in {"vision_distill", "midtrain", "unified_sft"}:
+            raise ValueError(f"Unsupported native_vl vl.vl_stage '{self.vl.vl_stage}'")
         if self.stage == "grpo" and self.rl.loss_type not in {"grpo", "cispo"}:
             raise ValueError(f"Unsupported rl.loss_type '{self.rl.loss_type}'")
 

@@ -8,7 +8,13 @@ import torch
 from torch.utils.data import DataLoader, DistributedSampler, Subset
 
 from mini_qwen4.dataset import MiniMindPretrainDataset, PackedPretrainDataset
-from mini_qwen4.modeling import build_mini_qwen4_model, summarize_model_params
+from mini_qwen4.modeling import (
+    build_mini_qwen4_model,
+    build_qwen4_image_processor,
+    get_text_config,
+    is_unified_multimodal_model,
+    summarize_model_params,
+)
 from mini_qwen4.trainer_utils import SkipBatchSampler
 from mini_qwen4.trainers.base import BaseTrainer
 
@@ -50,10 +56,20 @@ class PretrainTrainer(BaseTrainer):
             use_kernels=self.resolve_use_kernels(),
         )
         self.maybe_enable_gradient_checkpointing(model)
+        unified = is_unified_multimodal_model(model)
+        image_processor = None
+        if unified:
+            # Pure-text Stage 1 keeps the native vision tower untouched (no weight decay drift & less optimizer VRAM)
+            for p in model.model.visual.parameters():
+                p.requires_grad = False
+            image_processor = build_qwen4_image_processor(
+                min_pixels=cfg.vl.min_pixels, max_pixels=cfg.vl.max_pixels
+            )
         stats = summarize_model_params(model)
         self.runtime.log(
-            f"🚀 Pretrain Model | Total: {stats['total_m']:.2f}M | Active: {stats['active_m']:.2f}M | "
-            f"Routed Experts: {stats['routed_experts_m']:.2f}M | PLE: {stats['ple_m']:.2f}M"
+            f"🚀 Pretrain Model ({'Unified Omni' if unified else 'Text-Only'}) | "
+            f"Total: {stats['total_m']:.2f}M | Text: {stats['text_m']:.2f}M | Vision: {stats['vision_m']:.2f}M | "
+            f"Active: {stats['active_m']:.2f}M | Routed Experts: {stats['routed_experts_m']:.2f}M | PLE: {stats['ple_m']:.2f}M"
         )
 
         if cfg.data.pack:
@@ -85,7 +101,8 @@ class PretrainTrainer(BaseTrainer):
         else:
             train_ds = full_ds
 
-        optimizer = self.build_optimizer(model.parameters())
+        trainable_params = [p for p in model.parameters() if p.requires_grad]
+        optimizer = self.build_optimizer(trainable_params)
         start_epoch, start_step = 0, 0
         if ckp is not None:
             model.load_state_dict(ckp["model"])
@@ -97,7 +114,8 @@ class PretrainTrainer(BaseTrainer):
             self.runtime.log(f"↩️ Resumed Pretrain from epoch={start_epoch + 1}, step={start_step}")
 
         model = self.runtime.wrap_model(model)
-        aux_coef = getattr(self.runtime.unwrap_model(model).config, "router_aux_loss_coef", 0.001) or 0.0
+        tcfg = get_text_config(self.runtime.unwrap_model(model))
+        aux_coef = getattr(tcfg, "router_aux_loss_coef", 0.001) or 0.0
         num_workers = self.resolve_num_workers()
         train_sampler = DistributedSampler(train_ds) if self.runtime.is_distributed else None
 
@@ -144,7 +162,7 @@ class PretrainTrainer(BaseTrainer):
 
                 if step % cfg.train.accumulation_steps == 0 or step == iters:
                     self.scaler.unscale_(optimizer)
-                    last_grad_norm = self.runtime.clip_grad_norm(model, model.parameters(), cfg.optim.grad_clip)
+                    last_grad_norm = self.runtime.clip_grad_norm(model, trainable_params, cfg.optim.grad_clip)
                     self.scaler.step(optimizer)
                     self.scaler.update()
                     optimizer.zero_grad(set_to_none=True)
@@ -186,7 +204,13 @@ class PretrainTrainer(BaseTrainer):
 
                 if step % cfg.checkpoint.save_interval == 0 or is_last:
                     model.eval()
-                    self.ckpt.save_hf_export(model, tokenizer, save_dtype=self.runtime.dtype_str, step=step)
+                    self.ckpt.save_hf_export(
+                        model,
+                        tokenizer,
+                        save_dtype=self.runtime.dtype_str,
+                        step=step,
+                        image_processor=image_processor,
+                    )
                     self.ckpt.save_resume(
                         model=model,
                         optimizer=optimizer,

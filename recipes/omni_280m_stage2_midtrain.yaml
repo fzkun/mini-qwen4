@@ -1,0 +1,55 @@
+stage: native_vl
+
+model:
+  config_path: configs/mini_qwen4_omni_280m.json
+  tokenizer_dir: tokenizer
+  from_pretrained: out/omni_280m_stage1_pretrain
+  gradient_checkpointing: false
+
+data:
+  max_samples: 360000
+  max_seq_len: 512
+
+vl:
+  vl_stage: midtrain
+  parquet_file: dataset_v2/vl_parquet/pretrain_i2t.parquet
+  text_pretrain_path: dataset_v2/pretrain_hq.jsonl
+  text_mix_ratio: 0.50
+  vision_lr: 3.0e-5
+  llm_lr: 1.2e-4
+  min_pixels: 16384
+  max_pixels: 65536
+  freeze_vision: false
+
+optim:
+  learning_rate: 1.2e-4
+  min_lr_ratio: 0.1
+  warmup_ratio: 0.04
+  weight_decay: 0.02
+  grad_clip: 1.0
+  fused_adamw: true
+
+dist:
+  strategy: auto
+  dtype: bfloat16
+  allow_tf32: true
+
+train:
+  epochs: 1
+  batch_size: 32
+  accumulation_steps: 2
+  log_interval: 100
+  seed: 42
+
+checkpoint:
+  save_dir: out/omni_280m_stage2_midtrain
+  resume_path: checkpoints/omni_280m_stage2_midtrain_resume.pth
+  from_resume: true
+  save_interval: 1500
+  keep_last_k: 2
+  save_on_preempt: true
+
+tracking:
+  use_swanlab: true
+  swanlab_project: Mini-Qwen4-280M-Omni-H100
+  experiment_name: stage2-joint-midtrain-360k

@@ -38,11 +38,14 @@ def save_hf_causal_lm(
     tokenizer: Any,
     save_dir: str,
     save_dtype: str = "bfloat16",
+    image_processor: Any = None,
 ) -> None:
     os.makedirs(save_dir, exist_ok=True)
     sd = cast_state_dict_preserving_int_buffers(model.state_dict(), save_dtype=save_dtype)
     model.save_pretrained(save_dir, state_dict=sd)
     tokenizer.save_pretrained(save_dir)
+    if image_processor is not None:
+        image_processor.save_pretrained(save_dir)
 
 
 class CheckpointManager:
@@ -146,11 +149,18 @@ class CheckpointManager:
         tokenizer: Any,
         save_dtype: str,
         step: Optional[int] = None,
+        image_processor: Any = None,
     ) -> None:
         if not self.runtime.is_main:
             return
         raw = self.runtime.unwrap_model(model)
-        save_hf_causal_lm(raw, tokenizer, self.cfg.save_dir, save_dtype=save_dtype)
+        save_hf_causal_lm(
+            raw,
+            tokenizer,
+            self.cfg.save_dir,
+            save_dtype=save_dtype,
+            image_processor=image_processor,
+        )
         self._archive_and_prune(step)
 
     def save_vl_export(

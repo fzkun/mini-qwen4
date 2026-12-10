@@ -8,7 +8,13 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader, DistributedSampler
 
 from mini_qwen4.dataset import MiniMindRLAIFDataset
-from mini_qwen4.modeling import build_mini_qwen4_model, summarize_model_params
+from mini_qwen4.modeling import (
+    build_mini_qwen4_model,
+    build_qwen4_image_processor,
+    get_text_config,
+    is_unified_multimodal_model,
+    summarize_model_params,
+)
 from mini_qwen4.rl.rewards import RewardPipeline
 from mini_qwen4.trainer_utils import SkipBatchSampler
 from mini_qwen4.trainers.base import BaseTrainer
@@ -62,6 +68,15 @@ class GRPOTrainer(BaseTrainer):
             use_kernels=use_kernels,
         )
         tokenizer.padding_side = "left"
+        unified = is_unified_multimodal_model(policy_model)
+        image_processor = None
+        if unified:
+            # Keep native vision tower frozen during text-only verifiable RL so visual alignment is preserved 100%
+            for p in policy_model.model.visual.parameters():
+                p.requires_grad = False
+            image_processor = build_qwen4_image_processor(
+                min_pixels=cfg.vl.min_pixels, max_pixels=cfg.vl.max_pixels
+            )
         self.maybe_enable_gradient_checkpointing(policy_model)
 
         ref_device = "cpu" if cfg.rl.offload_ref_to_cpu else self.runtime.device
@@ -91,7 +106,8 @@ class GRPOTrainer(BaseTrainer):
             open_thinking=cfg.data.open_thinking,
         )
 
-        optimizer = self.build_optimizer(policy_model.parameters())
+        trainable_params = [p for p in policy_model.parameters() if p.requires_grad]
+        optimizer = self.build_optimizer(trainable_params)
         start_epoch, start_step = 0, 0
         if ckp is not None:
             policy_model.load_state_dict(ckp["model"])
@@ -104,7 +120,8 @@ class GRPOTrainer(BaseTrainer):
 
         policy_model = self.runtime.wrap_model(policy_model)
         raw_policy = self.runtime.unwrap_model(policy_model)
-        aux_coef = getattr(raw_policy.config, "router_aux_loss_coef", 0.001) or 0.0
+        tcfg = get_text_config(raw_policy)
+        aux_coef = getattr(tcfg, "router_aux_loss_coef", 0.001) or 0.0
         train_sampler = DistributedSampler(ds) if self.runtime.is_distributed else None
 
         last_reward = 0.0
@@ -127,6 +144,7 @@ class GRPOTrainer(BaseTrainer):
             for step, batch in enumerate(loader, start=skip + 1):
                 prompts = batch["prompt"]
                 user_texts = batch["user_text"]
+                ground_truths = batch.get("ground_truth", [""] * len(prompts))
                 enc = tokenizer(
                     prompts,
                     return_tensors="pt",
@@ -139,8 +157,8 @@ class GRPOTrainer(BaseTrainer):
 
                 # 1. On-policy Group Rollout
                 raw_policy.eval()
-                prev_rl = getattr(raw_policy.config, "output_router_logits", True)
-                raw_policy.config.output_router_logits = False
+                prev_rl = getattr(tcfg, "output_router_logits", True)
+                tcfg.output_router_logits = False
                 G = cfg.rl.num_generations
                 rep_ids = enc["input_ids"].repeat_interleave(G, dim=0)
                 rep_attn = enc["attention_mask"].repeat_interleave(G, dim=0)
@@ -155,7 +173,7 @@ class GRPOTrainer(BaseTrainer):
                         pad_token_id=tokenizer.pad_token_id,
                         eos_token_id=tokenizer.eos_token_id,
                     )
-                raw_policy.config.output_router_logits = prev_rl
+                tcfg.output_router_logits = prev_rl
 
                 comp_ids = gen_out[:, prompt_len:]
                 num_gen = comp_ids.shape[1]
@@ -175,7 +193,10 @@ class GRPOTrainer(BaseTrainer):
 
                 responses = tokenizer.batch_decode(comp_ids, skip_special_tokens=True)
                 rep_user_texts = [u for u in user_texts for _ in range(G)]
-                rewards, reward_breakdown = reward_pipeline.score_batch(rep_user_texts, responses, finished_eos)
+                rep_metas = [{"ground_truth": g} for g in ground_truths for _ in range(G)]
+                rewards, reward_breakdown = reward_pipeline.score_batch(
+                    rep_user_texts, responses, finished_eos, metas=rep_metas
+                )
                 rewards = rewards.to(self.runtime.device)
 
                 B = len(prompts)
@@ -221,7 +242,7 @@ class GRPOTrainer(BaseTrainer):
                     optimizer.zero_grad(set_to_none=True)
                     self.scaler.scale(total_loss).backward()
                     self.scaler.unscale_(optimizer)
-                    last_grad_norm = self.runtime.clip_grad_norm(policy_model, policy_model.parameters(), cfg.optim.grad_clip)
+                    last_grad_norm = self.runtime.clip_grad_norm(policy_model, trainable_params, cfg.optim.grad_clip)
                     self.scaler.step(optimizer)
                     self.scaler.update()
 
@@ -261,7 +282,13 @@ class GRPOTrainer(BaseTrainer):
 
                 if step % cfg.checkpoint.save_interval == 0 or is_last:
                     policy_model.eval()
-                    self.ckpt.save_hf_export(policy_model, tokenizer, save_dtype=self.runtime.dtype_str, step=step)
+                    self.ckpt.save_hf_export(
+                        policy_model,
+                        tokenizer,
+                        save_dtype=self.runtime.dtype_str,
+                        step=step,
+                        image_processor=image_processor,
+                    )
                     self.ckpt.save_resume(
                         model=policy_model,
                         optimizer=optimizer,

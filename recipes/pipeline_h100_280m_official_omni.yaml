@@ -1,0 +1,19 @@
+name: mini-qwen4-280m-official-omni-h100
+state_file: checkpoints/pipeline_omni_280m_h100_state.json
+auto_resume: true
+
+stages:
+  - name: stage0_vision_distill
+    recipe: recipes/omni_280m_stage0_vision_distill.yaml
+
+  - name: stage1_pretrain_hq_2B
+    recipe: recipes/omni_280m_stage1_pretrain.yaml
+
+  - name: stage2_joint_midtrain
+    recipe: recipes/omni_280m_stage2_midtrain.yaml
+
+  - name: stage3_unified_sft
+    recipe: recipes/omni_280m_stage3_sft.yaml
+
+  - name: stage4_verifiable_grpo
+    recipe: recipes/omni_280m_stage4_grpo.yaml

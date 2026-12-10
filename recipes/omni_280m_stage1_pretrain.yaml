@@ -1,0 +1,52 @@
+stage: pretrain
+
+model:
+  config_path: configs/mini_qwen4_omni_280m.json
+  tokenizer_dir: tokenizer
+  from_pretrained: out/omni_280m_stage0_vision
+  gradient_checkpointing: false
+
+data:
+  data_path: dataset_v2/pretrain_hq.jsonl
+  max_samples: 0         # Use full ~2.0B high-quality shuffled tokens prepared by scripts/prepare_v2_datasets.py
+  max_seq_len: 512
+  pack: true
+  val_split_samples: 1024
+
+vl:
+  min_pixels: 16384
+  max_pixels: 65536
+
+optim:
+  learning_rate: 5.0e-4
+  min_lr_ratio: 0.1
+  warmup_ratio: 0.02
+  weight_decay: 0.05
+  grad_clip: 1.0
+  fused_adamw: true
+
+dist:
+  strategy: auto
+  dtype: bfloat16
+  allow_tf32: true
+
+train:
+  epochs: 1
+  batch_size: 40
+  accumulation_steps: 4
+  log_interval: 200
+  eval_interval: 4000
+  seed: 42
+
+checkpoint:
+  save_dir: out/omni_280m_stage1_pretrain
+  resume_path: checkpoints/omni_280m_stage1_pretrain_resume.pth
+  from_resume: true
+  save_interval: 4000
+  keep_last_k: 2
+  save_on_preempt: true
+
+tracking:
+  use_swanlab: true
+  swanlab_project: Mini-Qwen4-280M-Omni-H100
+  experiment_name: stage1-pretrain-hq-2B

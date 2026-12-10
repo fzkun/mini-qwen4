@@ -381,7 +381,8 @@ class MiniMindRLAIFDataset(Dataset):
         return len(self.samples)
 
     def __getitem__(self, index: int):
-        convs = self.samples[index]["conversations"]
+        sample = self.samples[index]
+        convs = sample["conversations"]
         # 去掉末尾空 assistant，保留提问上下文
         prompt_msgs = [m for m in convs if not (m.get("role") == "assistant" and not str(m.get("content", "")).strip())]
         if prompt_msgs and prompt_msgs[-1].get("role") == "assistant":
@@ -393,4 +394,5 @@ class MiniMindRLAIFDataset(Dataset):
             add_generation_prompt=True,
             open_thinking=self.open_thinking,
         )
-        return {"prompt": prompt, "user_text": user_text}
+        gt = str(sample.get("ground_truth", sample.get("answer", "")) or "").strip()
+        return {"prompt": prompt, "user_text": user_text, "ground_truth": gt}

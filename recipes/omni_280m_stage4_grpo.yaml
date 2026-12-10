@@ -1,0 +1,70 @@
+stage: grpo
+
+model:
+  config_path: configs/mini_qwen4_omni_280m.json
+  tokenizer_dir: tokenizer
+  from_pretrained: out/omni_280m_stage3_sft
+  gradient_checkpointing: false
+
+data:
+  data_path: dataset_v2/rl_verifiable.jsonl
+  max_samples: 600
+  open_thinking: false
+
+vl:
+  min_pixels: 16384
+  max_pixels: 65536
+
+optim:
+  learning_rate: 1.0e-6
+  min_lr_ratio: 0.2
+  warmup_ratio: 0.1
+  weight_decay: 0.0
+  grad_clip: 0.5
+  fused_adamw: true
+
+dist:
+  strategy: auto
+  dtype: bfloat16
+  allow_tf32: true
+
+train:
+  epochs: 1
+  batch_size: 4
+  accumulation_steps: 1
+  log_interval: 10
+  seed: 42
+
+rl:
+  loss_type: cispo
+  beta: 0.05
+  epsilon: 0.2
+  num_generations: 4
+  ppo_epochs: 1
+  max_prompt_len: 192
+  max_gen_len: 128
+  temperature: 0.7
+  top_p: 0.9
+  offload_ref_to_cpu: false
+  rewards:
+    - name: exact_math_verifier
+      weight: 2.0
+    - name: eos_completion
+      weight: 0.6
+    - name: anti_repetition
+      weight: 0.8
+    - name: clean_unicode
+      weight: 0.5
+
+checkpoint:
+  save_dir: out/omni_280m_final
+  resume_path: checkpoints/omni_280m_stage4_grpo_resume.pth
+  from_resume: true
+  save_interval: 50
+  keep_last_k: 2
+  save_on_preempt: true
+
+tracking:
+  use_swanlab: true
+  swanlab_project: Mini-Qwen4-280M-Omni-H100
+  experiment_name: stage4-verifiable-grpo
