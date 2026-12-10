@@ -107,7 +107,8 @@ mini-qwen4/
 ├── scripts/
 │   ├── download_dataset.py               # 从 Hugging Face 下载 MiniMind 官方数据集
 │   ├── eval_stage.py                     # 6 阶段统一自动化评测与 PASS/WARN/FAIL 诊断脚本
-│   └── eval_chat.py / eval_vl.py         # 纯文本对话与多模态 8 图识图评测脚本
+│   ├── web_demo.py                       # Gradio 交互式对话 + 多模态识图 Web 测试页
+│   └── eval_chat.py / eval_vl.py         # 纯文本对话与多模态识图 CLI 评测脚本
 └── docs/
     ├── EVALUATION_GUIDE.md               # 6 阶段评测方法与效果判断标准
     ├── QWEN4_ARCHITECTURE_GUIDE.md       # Qwen4 架构深度解析
@@ -176,8 +177,14 @@ python scripts/eval_stage.py --stage dpo      --model_dir ./out/dpo_160m_full   
 python scripts/eval_stage.py --stage grpo     --model_dir ./out/grpo_160m_full     --data_path ./dataset/rlaif.jsonl
 python scripts/eval_stage.py --stage vl       --model_dir ./out/vl_160m_full_sft   --image_dir ./eval_images/dataset/eval_images
 
-# 交互式对话测试（Transformers）
-python scripts/eval_chat.py --model_dir ./out/sft_160m_full --interactive
+# 交互式 Web 测试页面（Gradio：支持纯文本流式对话 + 多模态拖图识图，默认自动拉取 HF 权重）
+pip install gradio
+python scripts/web_demo.py --share
+
+# 交互式对话测试（CLI / Transformers）
+python scripts/eval_chat.py --model_dir ./out/grpo_160m_full --interactive
+# 多模态识图批量评测（CLI）
+python scripts/eval_vl.py --model_dir ./out/vl_160m_full_sft --image_dir ./eval_images/dataset/eval_images
 
 # 零配置一键运行（Ollama / llama.cpp，直接拉取 GGUF）
 ollama run hf.co/fzkun/mini-qwen4-moe-160m-GGUF:Q8_0
