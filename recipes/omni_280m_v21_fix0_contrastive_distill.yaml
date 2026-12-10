@@ -1,0 +1,52 @@
+stage: native_vl
+
+model:
+  config_path: configs/mini_qwen4_omni_280m.json
+  tokenizer_dir: tokenizer
+  from_pretrained: out/omni_280m_stage4_grpo
+  gradient_checkpointing: false
+
+data:
+  max_samples: 220000
+  max_seq_len: 512
+
+vl:
+  vl_stage: vision_distill
+  vision_model_id: google/siglip-base-patch16-224
+  parquet_file: dataset_v2/vl_parquet/pretrain_i2t.parquet
+  min_pixels: 16384
+  max_pixels: 65536
+  freeze_vision: false
+
+optim:
+  learning_rate: 1.0e-3
+  min_lr_ratio: 0.05
+  warmup_ratio: 0.05
+  weight_decay: 0.02
+  grad_clip: 1.0
+  fused_adamw: true
+
+dist:
+  strategy: auto
+  dtype: bfloat16
+  allow_tf32: true
+
+train:
+  epochs: 1
+  batch_size: 128
+  accumulation_steps: 1
+  log_interval: 50
+  seed: 201
+
+checkpoint:
+  save_dir: out/omni_280m_v21_vision_distill
+  resume_path: checkpoints/omni_280m_v21_vision_distill_resume.pth
+  from_resume: true
+  save_interval: 500
+  keep_last_k: 2
+  save_on_preempt: true
+
+tracking:
+  use_swanlab: true
+  swanlab_project: Mini-Qwen4-280M-Omni-H100
+  experiment_name: v21-fix0-contrastive-vision-distill-220k

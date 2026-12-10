@@ -3,6 +3,9 @@ state_file: checkpoints/pipeline_omni_280m_v21_fix_state.json
 auto_resume: true
 
 stages:
+  - name: fix0_contrastive_vision_distill
+    recipe: recipes/omni_280m_v21_fix0_contrastive_distill.yaml
+
   - name: fix1a_vision_align
     recipe: recipes/omni_280m_v21_fix1a_vision_align.yaml
 

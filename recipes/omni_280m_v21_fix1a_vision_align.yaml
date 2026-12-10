@@ -3,11 +3,11 @@ stage: native_vl
 model:
   config_path: configs/mini_qwen4_omni_280m.json
   tokenizer_dir: tokenizer
-  from_pretrained: out/omni_280m_stage4_grpo
+  from_pretrained: out/omni_280m_v21_vision_distill
   gradient_checkpointing: false
 
 data:
-  max_samples: 180000
+  max_samples: 120000
   max_seq_len: 384
 
 vl:

@@ -129,6 +129,9 @@ class NativeVLTrainer(BaseTrainer):
                 # Pool 14x14 -> 2x2 merged -> 7x7 = 49 tokens matching Qwen4 2x2 spatial_merge_size
                 t_grid = t_feat.view(bs_cur, 7, 2, 7, 2, -1).mean(dim=(2, 4)).reshape(bs_cur, 49, -1).float()
                 t_norm = F.normalize(t_grid, dim=-1)
+                # Pin target norm to ~1.5 (matching LLM text_embed_norm ~1.1) so visual tokens never drown out text!
+                t_scaled = t_norm * 1.5
+                t_pool = F.normalize(t_grid.mean(dim=1), dim=-1)  # [B, D] image-level descriptor
 
             with self.runtime.autocast():
                 s_out = model.model.get_image_features(q_pv, image_grid_thw=q_thw, return_dict=True)
@@ -136,8 +139,16 @@ class NativeVLTrainer(BaseTrainer):
                 s_norm = F.normalize(s_feat, dim=-1)
                 cos_sim = (s_norm * t_norm).sum(dim=-1).mean()
                 cos_loss = 1.0 - cos_sim
-                l1_loss = F.smooth_l1_loss(s_norm, t_norm)
-                raw_loss = cos_loss + 2.0 * l1_loss
+                # Direct scaled Smooth-L1 pins output L2 norm cleanly around 1.5 (prevents 150x-480x norm blowup!)
+                norm_mse = F.smooth_l1_loss(s_feat, t_scaled)
+                # Batch-wise InfoNCE contrastive distillation: forces distinct images apart (prevents ViT collapse!)
+                s_pool = F.normalize(s_feat.mean(dim=1), dim=-1)  # [B, D]
+                logits_st = (s_pool @ t_pool.T) / 0.07
+                labels_st = torch.arange(bs_cur, device=s_pool.device)
+                nce_loss = 0.5 * (
+                    F.cross_entropy(logits_st, labels_st) + F.cross_entropy(logits_st.T, labels_st)
+                )
+                raw_loss = cos_loss + 2.0 * norm_mse + 0.5 * nce_loss
                 loss = raw_loss / cfg.train.accumulation_steps
 
             self.scaler.scale(loss).backward()
