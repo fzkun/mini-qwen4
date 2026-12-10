@@ -5,7 +5,7 @@
 > 📚 **在线模型权重、核心文档与工具**：
 > - 🤗 **Hugging Face 纯文本权重（`pretrain` / `sft` / `dpo` / `main`=GRPO）**：[`fzkun/mini-qwen4-moe-160m`](https://huggingface.co/fzkun/mini-qwen4-moe-160m)
 > - 🖼️ **Hugging Face 多模态识图权重（SigLIP + Mini-Qwen4-MoE-160M）**：[`fzkun/mini-qwen4-vl-moe-160m`](https://huggingface.co/fzkun/mini-qwen4-vl-moe-160m)
-> - 🦙 **GGUF / Ollama 一键运行（`Q8_0` 221 MB / `BF16` 369 MB）**：[`fzkun/mini-qwen4-moe-160m-GGUF`](https://huggingface.co/fzkun/mini-qwen4-moe-160m-GGUF)（`ollama run hf.co/fzkun/mini-qwen4-moe-160m-GGUF:Q8_0`）
+> - 🦙 **Ollama 官方仓库 / GGUF 一键运行（`Q8_0` 221 MB / `BF16` 369 MB）**：[`ollama.com/fzkun/mini-qwen4-moe-160m`](https://ollama.com/fzkun/mini-qwen4-moe-160m) ｜ [`fzkun/mini-qwen4-moe-160m-GGUF`](https://huggingface.co/fzkun/mini-qwen4-moe-160m-GGUF)（`ollama run fzkun/mini-qwen4-moe-160m`）
 > - 📏 **6 阶段标准化评测方法与效果判断指南**：[docs/EVALUATION_GUIDE.md](./docs/EVALUATION_GUIDE.md)（含统一评测脚本 [scripts/eval_stage.py](./scripts/eval_stage.py)）
 > - ⚙️ **模型参数说明与官方 Qwen4-35B-A3B 逐项对照**：[configs/README.md](./configs/README.md)
 > - 📖 **架构深度解析**：[docs/QWEN4_ARCHITECTURE_GUIDE.md](./docs/QWEN4_ARCHITECTURE_GUIDE.md)（逐层拆解 Gated DeltaNet、QSA、GatedResidual 4 流超连接、PLE/Engram 哈希查表与 Sparse+Shared MoE）
@@ -186,10 +186,11 @@ python scripts/eval_chat.py --model_dir ./out/grpo_160m_full --interactive
 # 多模态识图批量评测（CLI）
 python scripts/eval_vl.py --model_dir ./out/vl_160m_full_sft --image_dir ./eval_images/dataset/eval_images
 
-# 零配置一键运行（Ollama / llama.cpp，直接拉取 GGUF）
+# 零配置一键运行（Ollama 官方仓库，支持 :latest / :q8_0 / :bf16）
+ollama run fzkun/mini-qwen4-moe-160m
+ollama run fzkun/mini-qwen4-moe-160m:bf16
+# 或直接从 Hugging Face 拉取 GGUF：
 ollama run hf.co/fzkun/mini-qwen4-moe-160m-GGUF:Q8_0
-# 或 BF16 无损版：
-ollama run hf.co/fzkun/mini-qwen4-moe-160m-GGUF:BF16
 ```
 
 ---
