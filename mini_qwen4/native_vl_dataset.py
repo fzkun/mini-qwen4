@@ -95,7 +95,8 @@ class VisionDistillDataset(IterableDataset):
                 skipped += 1
                 continue
 
-            img = _decode_pil_image(row.get("image"))
+            raw_img = row.get("image_bytes") if row.get("image_bytes") is not None else row.get("image")
+            img = _decode_pil_image(raw_img)
             if img is None:
                 continue
             img_sq = img.resize((self.image_size, self.image_size), Image.BICUBIC)
@@ -218,8 +219,14 @@ class UnifiedMultimodalDataset(IterableDataset):
         return {"input_ids": ids, "labels": labels, "pixel_values": None, "image_grid_thw": None}
 
     def _encode_vl_record(self, row: dict) -> Optional[Dict[str, Any]]:
-        img = _decode_pil_image(row.get("image"))
+        raw_img = row.get("image_bytes") if row.get("image_bytes") is not None else row.get("image")
+        img = _decode_pil_image(raw_img)
         convs = row.get("conversations")
+        if isinstance(convs, str):
+            try:
+                convs = json.loads(convs)
+            except Exception:
+                return None
         if img is None or not convs:
             return None
         try:

@@ -193,6 +193,9 @@ class NativeVLTrainer(BaseTrainer):
             if is_last:
                 break
 
+        if steps_this_run == 0 and start_step == 0:
+            raise RuntimeError(f"VisionDistill produced 0 steps from {cfg.vl.parquet_file} — check parquet columns!")
+
         return {
             "stage": "native_vl:vision_distill",
             "last_loss": last_loss,
@@ -397,6 +400,9 @@ class NativeVLTrainer(BaseTrainer):
 
             if is_last:
                 break
+
+        if steps_this_run == 0 and start_step == 0:
+            raise RuntimeError(f"Native Omni [{mode}] produced 0 steps from {cfg.vl.parquet_file} — check data schema!")
 
         return {"stage": f"native_vl:{mode}", "last_loss": last_loss, "samples_seen": samples_seen}
 
