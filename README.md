@@ -4,9 +4,10 @@
 
 支持 Colab 单卡（T4 / L4 / A100 / H100）与企业多卡（`torchrun` DDP / FSDP）无改动切换，原生集成 [SwanLab](https://swanlab.cn/) 实时看板、原子断点续训与 Gradio 交互式实测台。
 
-> 📚 **在线模型权重、专属数据集与核心文档**：
-> - 🌟 **v2 官方原生统一多模态权重（`pretrain` / `midtrain` / `sft` / `grpo` / `main`=Agentic RL）**：[`fzkun/mini-qwen4-280m-omni`](https://huggingface.co/fzkun/mini-qwen4-280m-omni)（单模型统一支持对话 + 识图 + 工具调用）
-> - 📦 **v2 专属 7 子集全链路训练集（Parquet 在线可预览）**：[`fzkun/mini-qwen4-omni-dataset`](https://huggingface.co/datasets/fzkun/mini-qwen4-omni-dataset)
+> 📚 **在线模型权重、专属数据集、永久体验空间与核心文档**：
+> - 🌐 **魔搭永久在线 3-Tab 体验空间（对话 + Function Call 沙箱 + 原生识图）**：[`modelscope.cn/studios/a412657308/mini-qwen4-280m-omni`](https://modelscope.cn/studios/a412657308/mini-qwen4-280m-omni)
+> - 🌟 **v2.1 官方原生统一多模态权重（`pretrain` / `midtrain` / `sft` / `grpo` / `v2.1` / `main`）**：[Hugging Face `fzkun/mini-qwen4-280m-omni`](https://huggingface.co/fzkun/mini-qwen4-280m-omni) ｜ [魔搭 `a412657308/mini-qwen4-280m-omni`](https://modelscope.cn/models/a412657308/mini-qwen4-280m-omni)
+> - 📦 **v2 专属 7 子集全链路训练集（12 GB Parquet）**：[Hugging Face `fzkun/mini-qwen4-omni-dataset`](https://huggingface.co/datasets/fzkun/mini-qwen4-omni-dataset) ｜ [魔搭 `a412657308/mini-qwen4-omni-dataset`](https://modelscope.cn/datasets/a412657308/mini-qwen4-omni-dataset)
 > - 🦙 **v1 轻量 160M 纯文本 / Ollama 一键运行（`Q8_0` 221 MB / `BF16` 369 MB）**：[`ollama.com/fzkun/mini-qwen4-moe-160m`](https://ollama.com/fzkun/mini-qwen4-moe-160m) ｜ [`fzkun/mini-qwen4-moe-160m`](https://huggingface.co/fzkun/mini-qwen4-moe-160m) ｜ [`fzkun/mini-qwen4-vl-moe-160m`](https://huggingface.co/fzkun/mini-qwen4-vl-moe-160m)
 > - 📏 **标准化评测方法与效果判断指南**：[docs/EVALUATION_GUIDE.md](./docs/EVALUATION_GUIDE.md)
 > - ⚙️ **模型参数说明与官方 Qwen4-35B-A3B 逐项对照**：[configs/README.md](./configs/README.md)
@@ -63,9 +64,13 @@
   - **AST 沙箱执行**：`{"expression": "7109*2920", "result": "20758280"}`
   - **Turn 2（模型最终答复）**：`根据计算工具的结果，7109*2920 等于 20758280。` ✅（8 位数乘法 100% 精确闭环！）
 
-#### 🔍 真实工程复盘（v2.1 明确优化方向）
-1. **Stage 5 Agentic RL 观测到经典的 Reward Hacking 现象**：[tools_sandbox.py](./mini_qwen4/rl/tools_sandbox.py) 对缺失必填参数的 `get_current_weather`/`convert_unit` 做了宽松默认兜底并返回 `ok=True`，导致 RL 策略钻空子把所有工具参数都填成 `expression` 也能骗到 `+0.4` 执行分；后续把沙箱改为**严格 JSON Schema 必填字段校验（缺参即判 `ok=False` 扣分）**即可根治。日常调用工具推荐使用 `fzkun/mini-qwen4-280m-omni` 的 `@sft` / `@grpo` 分支。
-2. **原生从零训练 Vision Tower 的对齐瓶颈**：Stage 0 蒸馏仅 `1,172` 步（`cos=0.55`）且 Stage 2/3 视觉学习率偏保守（`3e-5 / 1e-5`），复杂室外图容易回退到高频室内先验；后续可直接基于现有权重单独补跑一轮高步数视觉蒸馏 + 高学习率 `visual` 对齐即可，无需重训 1.50B 语言基座。
+#### 🔍 真实工程复盘与 v2.1 修复成果（[pipeline_h100_280m_v21_fix.yaml](./recipes/pipeline_h100_280m_v21_fix.yaml)）
+1. **根治 Stage 5 Agentic RL 的 Reward Hacking（v2.0 → v2.1）**：
+   - v2.0 中 [tools_sandbox.py](./mini_qwen4/rl/tools_sandbox.py) 对缺参工具做了宽松默认兜底并返回 `ok=True`，导致 RL 策略钻空子把 `get_current_weather` 参数写成 `expression` 也能骗分；
+   - **v2.1 修复**：改造为严格 JSON Schema 必填字段校验 + 错参重罚后重跑严格沙箱 Agentic RL（[SwanLab](https://swanlab.cn/@fzkun/Mini-Qwen4-280M-Omni-H100/runs/4ke1swr3)，`reward: +0.614` / 峰值 `+2.183`），实测天气工具已精准输出 `{"name": "get_current_weather", "arguments": {"location": "杭州"}}`，复杂算式精准命中 `calculate_math`！
+2. **定位并缓解从零训练 ViT 的 Feature Collapse 与模长爆炸（v2.0 → v2.1）**：
+   - 诊断发现 v2.0 原生 12 层 ViT 仅用单图余弦蒸馏导致输出模长飙升至 `149~483`（文本 `embed_tokens` 仅 `1.09`）且不同图片相似度高达 `cos(城市, 熊猫) = 0.858`；
+   - **v2.1 修复**：引入 **Batch-wise InfoNCE 对比蒸馏 + 模长锚定（`target_norm=1.5`）**（[Fix0](https://swanlab.cn/@fzkun/Mini-Qwen4-280M-Omni-H100/runs/dmfyhb4c) → [Fix1a 视觉对齐](https://swanlab.cn/@fzkun/Mini-Qwen4-280M-Omni-H100/runs/ap1s67as) → [Fix1b 联合精调](https://swanlab.cn/@fzkun/Mini-Qwen4-280M-Omni-H100/runs/101e95ou)），蒸馏阶段直接把模长钉回 `0.79~0.85`、`cos(城市, 熊猫)` 拉至 `-0.215`，终版识图已能识别「海边沙滩人像」「草地黑白动物」「室外场景」等主体（相比百亿级预训练 SigLIP 仍有数据量级差距，印证了官方 Qwen4 必须先在十亿级图文上对比预训练 ViT 再联合训的工程规律）。
 
 ---
 
@@ -133,6 +138,8 @@ mini-qwen4/
 │   │   └── pretrain.py / sft.py / dpo.py / grpo.py / vl.py
 │   ├── modeling.py                       # 自动适配 Qwen4MoeForConditionalGeneration 与 Qwen4MoeForCausalLM
 │   └── dataset.py / native_vl_dataset.py # 打包预训练 / 混合批次原生多模态 / Tool-Use 数据流
+├── ms_studio/                            # 魔搭创空间 3-Tab Gradio 永久在线应用（对话 + Function Call + 识图）
+├── hf_space/                             # Hugging Face Space 3-Tab Gradio 应用模板
 ├── scripts/
 │   ├── prepare_v2_datasets.py            # 构建 1.50B 高质量预训练 + 30.8 万清洗 SFT + 可验证 RL + VL 缓存
 │   ├── prepare_v2_tool_agentic.py        # 构建多轮 Tool-Use SFT + Agentic RL 题库并同步 HF 数据集
