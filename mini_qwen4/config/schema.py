@@ -149,7 +149,7 @@ class ExperimentConfig:
         return asdict(self)
 
     def validate(self) -> None:
-        valid_stages = {"pretrain", "sft", "dpo", "grpo", "vl", "native_vl"}
+        valid_stages = {"pretrain", "sft", "dpo", "grpo", "vl", "native_vl", "agentic_rl"}
         if self.stage not in valid_stages:
             raise ValueError(f"Unsupported stage '{self.stage}', expected one of {sorted(valid_stages)}")
         if self.train.batch_size <= 0 or self.train.accumulation_steps <= 0:
@@ -164,7 +164,7 @@ class ExperimentConfig:
             raise ValueError(f"Unsupported vl.vl_stage '{self.vl.vl_stage}'")
         if self.stage == "native_vl" and self.vl.vl_stage not in {"vision_distill", "midtrain", "unified_sft"}:
             raise ValueError(f"Unsupported native_vl vl.vl_stage '{self.vl.vl_stage}'")
-        if self.stage == "grpo" and self.rl.loss_type not in {"grpo", "cispo"}:
+        if self.stage in {"grpo", "agentic_rl"} and self.rl.loss_type not in {"grpo", "cispo"}:
             raise ValueError(f"Unsupported rl.loss_type '{self.rl.loss_type}'")
 
 

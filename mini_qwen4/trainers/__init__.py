@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from mini_qwen4.config.schema import ExperimentConfig
+from mini_qwen4.trainers.agentic_rl import AgenticRLTrainer
 from mini_qwen4.trainers.base import BaseTrainer
 from mini_qwen4.trainers.dpo import DPOTrainer
 from mini_qwen4.trainers.grpo import GRPOTrainer
@@ -16,6 +17,7 @@ _TRAINERS = {
     "grpo": GRPOTrainer,
     "vl": VLTrainer,
     "native_vl": NativeVLTrainer,
+    "agentic_rl": AgenticRLTrainer,
 }
 
 
@@ -26,6 +28,7 @@ def create_trainer(cfg: ExperimentConfig) -> BaseTrainer:
 
 
 __all__ = [
+    "AgenticRLTrainer",
     "BaseTrainer",
     "DPOTrainer",
     "GRPOTrainer",

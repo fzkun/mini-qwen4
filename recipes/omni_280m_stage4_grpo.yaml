@@ -57,7 +57,7 @@ rl:
       weight: 0.5
 
 checkpoint:
-  save_dir: out/omni_280m_final
+  save_dir: out/omni_280m_stage4_grpo
   resume_path: checkpoints/omni_280m_stage4_grpo_resume.pth
   from_resume: true
   save_interval: 50

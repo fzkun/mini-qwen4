@@ -17,3 +17,6 @@ stages:
 
   - name: stage4_verifiable_grpo
     recipe: recipes/omni_280m_stage4_grpo.yaml
+
+  - name: stage5_agentic_tool_rl
+    recipe: recipes/omni_280m_stage5_agentic_rl.yaml

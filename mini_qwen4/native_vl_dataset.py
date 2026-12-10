@@ -206,8 +206,17 @@ class UnifiedMultimodalDataset(IterableDataset):
         convs = rec.get("conversations")
         if not convs:
             return None
+        messages = []
+        tools = None
+        for m in convs:
+            msg = dict(m)
+            if msg.get("role") == "system" and msg.get("tools"):
+                tools = json.loads(msg["tools"]) if isinstance(msg["tools"], str) else msg["tools"]
+            if msg.get("tool_calls") and isinstance(msg["tool_calls"], str):
+                msg["tool_calls"] = json.loads(msg["tool_calls"])
+            messages.append(msg)
         prompt = self.tokenizer.apply_chat_template(
-            convs, tokenize=False, add_generation_prompt=False, open_thinking=False
+            messages, tools=tools, tokenize=False, add_generation_prompt=False, open_thinking=False
         )
         prompt = post_processing_chat(prompt)
         ids = self.tokenizer(prompt, add_special_tokens=False).input_ids[: self.max_length]
