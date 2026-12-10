@@ -36,8 +36,8 @@ dist:
 
 train:
   epochs: 1
-  batch_size: 24
-  accumulation_steps: 2
+  batch_size: 16
+  accumulation_steps: 3
   log_interval: 100
   seed: 42
 
