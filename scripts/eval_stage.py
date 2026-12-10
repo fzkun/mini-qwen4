@@ -62,7 +62,7 @@ CHAT_PROMPTS = [
     "请用简单的语言解释什么是光合作用。",
 ]
 
-# Official 8 MiniMind-V eval image filename hints -> expected coarse/fine Chinese visual concepts
+# Official MiniMind-V eval image filename hints (both legacy Chinese & v2 English filenames) -> expected Chinese visual concepts
 VL_IMAGE_CONCEPTS: Dict[str, List[str]] = {
     "熊猫": ["熊猫", "草地", "黑白", "竹", "动物"],
     "自行车": ["自行车", "单车", "花", "鲜花", "篮"],
@@ -72,6 +72,12 @@ VL_IMAGE_CONCEPTS: Dict[str, List[str]] = {
     "城市": ["汽车", "车", "城市", "马路", "街道", "建筑"],
     "舞蹈": ["舞", "跳", "演出", "舞台", "女孩", "女性"],
     "老人": ["老人", "椅子", "书", "阅读", "看书", "坐"],
+    "dog": ["狗", "黄", "球", "气球", "草", "树"],
+    "umbrella": ["彩虹", "雨", "伞", "街"],
+    "bike": ["花", "树", "骑", "自行车", "单车"],
+    "yellow-car": ["车", "跑车", "黄色", "轮毂", "汽车"],
+    "superhero": ["人", "男", "红", "服装", "衣", "屋顶", "山顶", "街景"],
+    "racecar": ["赛车", "车", "赛道", "轮胎", "漂移", "夜"],
 }
 
 
