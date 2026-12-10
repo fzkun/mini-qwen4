@@ -1,0 +1,13 @@
+name: mini-qwen4-280m-omni-v21-fix
+state_file: checkpoints/pipeline_omni_280m_v21_fix_state.json
+auto_resume: true
+
+stages:
+  - name: fix1a_vision_align
+    recipe: recipes/omni_280m_v21_fix1a_vision_align.yaml
+
+  - name: fix1b_vl_polish
+    recipe: recipes/omni_280m_v21_fix1b_vl_polish.yaml
+
+  - name: fix2_strict_agentic_rl
+    recipe: recipes/omni_280m_v21_fix2_strict_agentic_rl.yaml

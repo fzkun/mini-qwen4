@@ -1,0 +1,61 @@
+stage: agentic_rl
+
+model:
+  config_path: configs/mini_qwen4_omni_280m.json
+  tokenizer_dir: tokenizer
+  from_pretrained: out/omni_280m_v21_vl_polish
+  gradient_checkpointing: false
+
+data:
+  data_path: dataset_v2/agentic_rl.jsonl
+  max_samples: 600
+  open_thinking: false
+
+vl:
+  min_pixels: 16384
+  max_pixels: 65536
+
+optim:
+  learning_rate: 8.0e-7
+  min_lr_ratio: 0.2
+  warmup_ratio: 0.1
+  weight_decay: 0.0
+  grad_clip: 0.5
+  fused_adamw: true
+
+dist:
+  strategy: auto
+  dtype: bfloat16
+  allow_tf32: true
+
+train:
+  epochs: 1
+  batch_size: 4
+  accumulation_steps: 1
+  log_interval: 10
+  seed: 103
+
+rl:
+  loss_type: cispo
+  beta: 0.08
+  epsilon: 0.2
+  num_generations: 4
+  ppo_epochs: 1
+  max_prompt_len: 384
+  max_gen_len: 128
+  temperature: 0.65
+  top_p: 0.9
+  offload_ref_to_cpu: false
+
+checkpoint:
+  save_dir: out/omni_280m_v21_final
+  resume_path: checkpoints/omni_280m_v21_agentic_rl_resume.pth
+  from_resume: true
+  save_interval: 50
+  keep_last_k: 2
+  save_on_preempt: true
+
+tracking:
+  use_swanlab: true
+  swanlab_project: Mini-Qwen4-280M-Omni-H100
+  experiment_name: v21-fix2-strict-agentic-rl

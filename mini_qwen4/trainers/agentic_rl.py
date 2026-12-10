@@ -114,25 +114,31 @@ def _score_agentic_trajectory(
     if expect_tool:
         if valid_calls and malformed_calls == 0:
             names = [c.get("name", "") for c in valid_calls]
-            if any(n == expect_tool for n in names):
+            all_right_tool = all(n == expect_tool for n in names)
+            if all_right_tool and exec_ok_count == len(valid_calls):
                 r_tool = 0.7
+                r_exec = 0.5
+            elif all_right_tool:
+                # Right tool name but invalid/missing arguments (strict schema rejected it!)
+                r_tool = 0.1
+                r_exec = -0.6
             else:
-                r_tool = -0.3
-            if exec_ok_count == len(valid_calls) and exec_ok_count > 0:
-                r_exec = 0.4
-            else:
-                r_exec = -0.3
+                # Wrong tool name — penalize sharply to prevent reward hacking!
+                r_tool = -0.8
+                r_exec = -0.5
         elif malformed_calls > 0:
-            r_tool = -0.5
+            r_tool = -0.6
+            r_exec = -0.4
         else:
             # Did not call tool when expected
-            r_tool = -0.4
+            r_tool = -0.5
     else:
         # Negative calibration: tools listed in system prompt, but no tool call needed
         if not valid_calls and malformed_calls == 0:
-            r_tool = 0.5
+            r_tool = 0.6
         else:
-            r_tool = -0.5
+            r_tool = -0.8
+            r_exec = -0.3
 
     # Exact ground-truth verification on final assistant text
     target_text = (final_text or turn1_text).strip().lower()

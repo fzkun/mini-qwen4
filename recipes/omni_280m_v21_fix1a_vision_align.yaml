@@ -1,0 +1,54 @@
+stage: native_vl
+
+model:
+  config_path: configs/mini_qwen4_omni_280m.json
+  tokenizer_dir: tokenizer
+  from_pretrained: out/omni_280m_stage4_grpo
+  gradient_checkpointing: false
+
+data:
+  max_samples: 180000
+  max_seq_len: 384
+
+vl:
+  vl_stage: vision_align
+  parquet_file: dataset_v2/vl_parquet/pretrain_i2t.parquet
+  text_mix_ratio: 0.0
+  vision_lr: 2.5e-4    # ViT blocks @ 2.5e-4, visual.merger @ 6.25e-4; LLM 100% frozen!
+  llm_lr: 0.0
+  min_pixels: 16384
+  max_pixels: 65536
+  freeze_vision: false
+
+optim:
+  learning_rate: 2.5e-4
+  min_lr_ratio: 0.1
+  warmup_ratio: 0.05
+  weight_decay: 0.01
+  grad_clip: 1.0
+  fused_adamw: true
+
+dist:
+  strategy: auto
+  dtype: bfloat16
+  allow_tf32: true
+
+train:
+  epochs: 1
+  batch_size: 32
+  accumulation_steps: 2
+  log_interval: 100
+  seed: 101
+
+checkpoint:
+  save_dir: out/omni_280m_v21_vision_align
+  resume_path: checkpoints/omni_280m_v21_vision_align_resume.pth
+  from_resume: true
+  save_interval: 1500
+  keep_last_k: 2
+  save_on_preempt: true
+
+tracking:
+  use_swanlab: true
+  swanlab_project: Mini-Qwen4-280M-Omni-H100
+  experiment_name: v21-fix1a-vision-align-180k

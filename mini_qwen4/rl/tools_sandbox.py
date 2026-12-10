@@ -96,10 +96,14 @@ def safe_eval_math(expression: str) -> str:
     return str(val)
 
 
-def safe_convert_unit(value: float, from_unit: str, to_unit: str) -> str:
+def safe_convert_unit(value: Any, from_unit: Any, to_unit: Any) -> str:
+    if value is None or isinstance(value, bool):
+        raise ValueError("Missing required numeric parameter: value")
     v = float(value)
-    fu = str(from_unit).strip().lower()
-    tu = str(to_unit).strip().lower()
+    fu = str(from_unit or "").strip().lower()
+    tu = str(to_unit or "").strip().lower()
+    if not fu or not tu:
+        raise ValueError("Missing required parameters: from_unit and to_unit")
     if fu == tu:
         res = v
     elif fu in {"c", "celsius", "摄氏度"} and tu in {"f", "fahrenheit", "华氏度"}:
@@ -141,29 +145,62 @@ def parse_tool_calls(text: str) -> Tuple[List[Dict[str, Any]], int]:
 
 
 def execute_tool_call(call: Dict[str, Any]) -> Tuple[bool, str]:
-    """Execute one parsed tool call inside the safe deterministic sandbox."""
+    """
+    Execute one parsed tool call inside a STRICT schema-validated deterministic sandbox.
+    Missing required parameters or unexpected argument keys ALWAYS return `(False, error)`
+    to prevent RL reward hacking!
+    """
     name = str(call.get("name", "")).strip()
-    args = call.get("arguments") or {}
+    args = call.get("arguments")
+    if not isinstance(args, dict):
+        return False, json.dumps({"error": "arguments must be a JSON object"}, ensure_ascii=False)
     try:
         if name == "calculate_math":
-            expr = args.get("expression", "")
+            if "expression" not in args or not str(args["expression"]).strip():
+                return False, json.dumps({"error": "Missing required argument 'expression'"}, ensure_ascii=False)
+            extra = set(args.keys()) - {"expression"}
+            if extra:
+                return False, json.dumps({"error": f"Unexpected arguments: {sorted(extra)}"}, ensure_ascii=False)
+            expr = str(args["expression"]).strip()
             res = safe_eval_math(expr)
             return True, json.dumps({"expression": expr, "result": res}, ensure_ascii=False)
+
         if name == "get_current_weather":
-            loc = str(args.get("location", "")).strip()
+            if "location" not in args or not str(args["location"]).strip():
+                return False, json.dumps({"error": "Missing required argument 'location'"}, ensure_ascii=False)
+            extra = set(args.keys()) - {"location"}
+            if extra:
+                return False, json.dumps({"error": f"Unexpected arguments: {sorted(extra)}"}, ensure_ascii=False)
+            loc = str(args["location"]).strip()
             for city, info in _WEATHER_DB.items():
                 if city in loc or loc in city:
                     return True, json.dumps(info, ensure_ascii=False)
             return True, json.dumps({"city": loc, "condition": "晴", "temp_c": 20, "humidity": "50%"}, ensure_ascii=False)
+
         if name == "convert_unit":
-            res = safe_convert_unit(args.get("value", 0), args.get("from_unit", ""), args.get("to_unit", ""))
-            return True, json.dumps({"result": res, "unit": args.get("to_unit", "")}, ensure_ascii=False)
+            required = {"value", "from_unit", "to_unit"}
+            missing = required - set(args.keys())
+            extra = set(args.keys()) - required
+            if missing:
+                return False, json.dumps({"error": f"Missing required arguments: {sorted(missing)}"}, ensure_ascii=False)
+            if extra:
+                return False, json.dumps({"error": f"Unexpected arguments: {sorted(extra)}"}, ensure_ascii=False)
+            res = safe_convert_unit(args["value"], args["from_unit"], args["to_unit"])
+            return True, json.dumps({"result": res, "unit": str(args["to_unit"])}, ensure_ascii=False)
+
         if name == "get_current_time":
-            tz = str(args.get("location", args.get("timezone", "北京"))).strip()
+            loc_val = args.get("location", args.get("timezone"))
+            if not loc_val or not str(loc_val).strip():
+                return False, json.dumps({"error": "Missing required argument 'location'"}, ensure_ascii=False)
+            extra = set(args.keys()) - {"location", "timezone"}
+            if extra:
+                return False, json.dumps({"error": f"Unexpected arguments: {sorted(extra)}"}, ensure_ascii=False)
+            tz = str(loc_val).strip()
             for city, tstr in _TIME_DB.items():
                 if city in tz:
                     return True, json.dumps({"location": city, "time": tstr}, ensure_ascii=False)
             return True, json.dumps({"location": tz, "time": "2026-12-10 14:30:00 (UTC+8)"}, ensure_ascii=False)
+
         return False, json.dumps({"error": f"Unknown tool: {name}"}, ensure_ascii=False)
     except Exception as exc:
         return False, json.dumps({"error": str(exc)}, ensure_ascii=False)

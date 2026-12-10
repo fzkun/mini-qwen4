@@ -203,7 +203,7 @@ class NativeVLTrainer(BaseTrainer):
             "samples_seen": samples_seen,
         }
 
-    def _configure_joint_params(self, model: torch.nn.Module) -> Tuple[List[Dict[str, Any]], List[float]]:
+    def _configure_joint_params(self, model: torch.nn.Module, mode: str) -> Tuple[List[Dict[str, Any]], List[float]]:
         cfg = self.cfg
         vis_params = list(model.model.visual.parameters())
         vis_ids = {id(p) for p in vis_params}
@@ -211,6 +211,24 @@ class NativeVLTrainer(BaseTrainer):
 
         groups: List[Dict[str, Any]] = []
         base_lrs: List[float] = []
+
+        if mode == "vision_align":
+            # Freeze LLM 100% and aggressively align native Vision Tower + Merger into LLM space!
+            for p in llm_params:
+                p.requires_grad = False
+            merger_params = [p for n, p in model.model.visual.named_parameters() if "merger" in n]
+            merger_ids = {id(p) for p in merger_params}
+            vit_params = [p for p in vis_params if id(p) not in merger_ids]
+            for p in vis_params:
+                p.requires_grad = True
+            if vit_params:
+                groups.append({"params": vit_params, "lr": cfg.vl.vision_lr})
+                base_lrs.append(cfg.vl.vision_lr)
+            if merger_params:
+                merger_lr = cfg.vl.vision_lr * 2.5
+                groups.append({"params": merger_params, "lr": merger_lr})
+                base_lrs.append(merger_lr)
+            return groups, base_lrs
 
         if cfg.vl.freeze_vision:
             for p in vis_params:
@@ -251,7 +269,7 @@ class NativeVLTrainer(BaseTrainer):
             min_pixels=cfg.vl.min_pixels, max_pixels=cfg.vl.max_pixels
         )
 
-        param_groups, base_lrs = self._configure_joint_params(model)
+        param_groups, base_lrs = self._configure_joint_params(model, mode)
         stats = summarize_model_params(model)
         self.runtime.log(
             f"🌐 Native Omni [{mode}] | Total: {stats['total_m']:.2f}M | Text: {stats['text_m']:.2f}M | "
@@ -270,11 +288,12 @@ class NativeVLTrainer(BaseTrainer):
             skip_samples = int(ckp.get("extra", {}).get("samples_seen", start_step * cfg.train.batch_size))
             self.runtime.log(f"↩️ Resumed Native Omni [{mode}] from step={start_step} (skip_samples={skip_samples})")
 
-        text_path = cfg.vl.text_pretrain_path if mode == "midtrain" else cfg.vl.text_sft_path
+        text_path = cfg.vl.text_pretrain_path if mode == "midtrain" else (cfg.vl.text_sft_path if mode == "unified_sft" else None)
+        ds_mode = "midtrain" if mode == "vision_align" else mode
         image_token_id = int(model.config.image_token_id)
 
         ds = UnifiedMultimodalDataset(
-            mode=mode,
+            mode=ds_mode,
             parquet_file=cfg.vl.parquet_file,
             tokenizer=tokenizer,
             image_processor=image_processor,
@@ -282,7 +301,7 @@ class NativeVLTrainer(BaseTrainer):
             max_length=cfg.data.max_seq_len,
             max_samples=cfg.data.max_samples,
             text_path=text_path,
-            text_mix_ratio=cfg.vl.text_mix_ratio,
+            text_mix_ratio=0.0 if mode == "vision_align" else cfg.vl.text_mix_ratio,
             seed=cfg.train.seed,
             skip_samples=skip_samples,
         )
@@ -302,7 +321,9 @@ class NativeVLTrainer(BaseTrainer):
         trainable_params = [p for p in model.parameters() if p.requires_grad]
 
         model.train()
-        if cfg.vl.freeze_vision:
+        if mode == "vision_align":
+            raw_model.model.language_model.eval()
+        elif cfg.vl.freeze_vision:
             raw_model.model.visual.eval()
 
         t0 = time.time()
@@ -395,7 +416,9 @@ class NativeVLTrainer(BaseTrainer):
                 self.ckpt.mirror_now([tracker.metrics_path])
                 self.runtime.log(f"💾 Saved Native Omni [{mode}] checkpoint (step={step}) -> {cfg.checkpoint.save_dir}")
                 model.train()
-                if cfg.vl.freeze_vision:
+                if mode == "vision_align":
+                    raw_model.model.language_model.eval()
+                elif cfg.vl.freeze_vision:
                     raw_model.model.visual.eval()
 
             if is_last:

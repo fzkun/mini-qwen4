@@ -162,7 +162,7 @@ class ExperimentConfig:
             raise ValueError(f"Unsupported dist.dtype '{self.dist.dtype}'")
         if self.stage == "vl" and self.vl.vl_stage not in {"align", "sft"}:
             raise ValueError(f"Unsupported vl.vl_stage '{self.vl.vl_stage}'")
-        if self.stage == "native_vl" and self.vl.vl_stage not in {"vision_distill", "midtrain", "unified_sft"}:
+        if self.stage == "native_vl" and self.vl.vl_stage not in {"vision_distill", "vision_align", "midtrain", "unified_sft"}:
             raise ValueError(f"Unsupported native_vl vl.vl_stage '{self.vl.vl_stage}'")
         if self.stage in {"grpo", "agentic_rl"} and self.rl.loss_type not in {"grpo", "cispo"}:
             raise ValueError(f"Unsupported rl.loss_type '{self.rl.loss_type}'")
