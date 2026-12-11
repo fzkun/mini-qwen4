@@ -49,23 +49,28 @@ def main():
     )
     target_sd = model.state_dict()
 
-    # 1. Transplant trained Mini-Qwen4 language backbone (247.23M)
+    # 1. Transplant trained Mini-Qwen4 language backbone (247.23M) via official HF loader
+    #    (properly handles fused 3D MoE expert tensors vs saved per-expert safetensors!)
     if os.path.isdir(args.llm_repo):
         llm_dir = args.llm_repo
     else:
         print(f"📥 Downloading LLM backbone {args.llm_repo}@{args.llm_revision}...", flush=True)
-        llm_dir = snapshot_download(args.llm_repo, revision=args.llm_revision, allow_patterns=["*.safetensors", "config.json"])
-    llm_st = load_file(os.path.join(llm_dir, "model.safetensors"), device="cpu")
-    llm_copied = 0
-    for k, v in llm_st.items():
-        if ".visual." in k or k.startswith("visual."):
-            continue
-        if k in target_sd and target_sd[k].shape == v.shape:
-            target_sd[k] = v.to(target_sd[k].dtype)
-            llm_copied += 1
-        else:
-            print(f"⚠️  Skipped LLM key: {k} ({tuple(v.shape)})", flush=True)
-    print(f"✅ Transplanted {llm_copied} language backbone tensors from {args.llm_repo}@{args.llm_revision}", flush=True)
+        llm_dir = snapshot_download(
+            args.llm_repo, revision=args.llm_revision, allow_patterns=["*.safetensors", "config.json"]
+        )
+    from transformers import Qwen4MoeForConditionalGeneration
+
+    src_llm = Qwen4MoeForConditionalGeneration.from_pretrained(llm_dir, dtype=torch.float32, use_kernels=False)
+    model.model.language_model.load_state_dict(src_llm.model.language_model.state_dict(), strict=True)
+    model.lm_head.load_state_dict(src_llm.lm_head.state_dict(), strict=True)
+    llm_copied = len(src_llm.model.language_model.state_dict()) + len(src_llm.lm_head.state_dict())
+    del src_llm
+    target_sd = model.state_dict()
+    print(
+        f"✅ Transplanted ALL {llm_copied} language backbone tensors (strict=True, incl. all MoE experts) "
+        f"from {args.llm_repo}@{args.llm_revision}",
+        flush=True,
+    )
 
     # 2. Transplant official pretrained Qwen/Qwen3.5-0.8B native Vision Tower (151/153 tensors)
     print(f"📥 Downloading official Vision Tower from {args.vision_repo}...", flush=True)
